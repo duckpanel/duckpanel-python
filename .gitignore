@@ -1,0 +1,14 @@
+.cache/
+.DS_Store
+progress.md
+PREFERENCES.md
+.env
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
