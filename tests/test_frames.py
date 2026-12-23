@@ -53,7 +53,12 @@ def test_fallback_and_hooks(monkeypatch):
     monkeypatch.setattr(traceback, "extract_stack", lambda: [frame, frame])
     monkeypatch.setattr(sys, "excepthook", lambda *args: None)
     monkeypatch.setattr("threading.excepthook", lambda args: None)
-    with ServerClient("key", capture_errors=True, before_send=reports.append) as client:
+    with ServerClient(
+        "key",
+        endpoint="http://127.0.0.1:9",
+        capture_errors=True,
+        before_send=reports.append,
+    ) as client:
         client.capture_error(ValueError())
         hooks._uncaught(ValueError, ValueError(), None)
         hooks._thread_uncaught(SimpleNamespace(exc_value=ValueError()))
