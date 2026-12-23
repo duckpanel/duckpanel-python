@@ -6,6 +6,8 @@ from unittest.mock import Mock
 import pytest
 from test_delivery import server as server  # noqa: PLC0414
 
+from duckpanel import Client
+
 
 @pytest.fixture(autouse=True)
 def previous(monkeypatch):
@@ -120,3 +122,24 @@ def test_two_clients(server, previous, first):
     clients[1 - first].close()
     assert sys.excepthook is previous[0]
     assert threading.excepthook is previous[1]
+
+
+@pytest.mark.parametrize(("key", "endpoint"), [("", None), ("key", "ftp://x")])
+def test_closed_at_init(previous, key, endpoint):
+    Client(key, endpoint=endpoint, capture_errors=True)
+    assert (sys.excepthook, threading.excepthook) == previous
+
+
+@pytest.mark.parametrize("kind", [KeyboardInterrupt, SystemExit, GeneratorExit])
+def test_non_error_exit(server, previous, kind):
+    main, thread = previous
+    c = server.create(capture_errors=True)
+    exc = kind()
+    assert sys.excepthook(kind, exc, None) is main.return_value
+    main.assert_called_once_with(kind, exc, None)
+    args = threading.ExceptHookArgs((kind, exc, None, None))
+    assert threading.excepthook(args) is thread.return_value
+    thread.assert_called_once_with(args)
+    assert not c._queue
+    sys.excepthook(ValueError, ValueError(), None)
+    assert len(c._queue) == 1

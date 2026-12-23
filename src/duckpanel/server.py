@@ -401,8 +401,10 @@ def _terminate(*args: Any) -> None:
         signal.raise_signal(signal.SIGTERM)
 
 
-def _uncaught(kind: Any, exc: BaseException, tb: Any) -> None:
+def _uncaught(kind: Any, exc: BaseException, tb: Any) -> Any:
     previous = _previous
+    if not isinstance(exc, Exception):
+        return previous(kind, exc, tb)
     try:
         for client in _hooks.copy():
             client._capture(exc, "$server", None, {}, automatic=True, fatal=True)
@@ -410,8 +412,10 @@ def _uncaught(kind: Any, exc: BaseException, tb: Any) -> None:
         previous(kind, exc, tb)
 
 
-def _thread_uncaught(args: Any) -> None:
+def _thread_uncaught(args: Any) -> Any:
     previous = _thread_previous
+    if not isinstance(args.exc_value, Exception):
+        return previous(args)
     try:
         for client in _hooks.copy():
             client._capture(args.exc_value, "$server", None, {}, automatic=True)

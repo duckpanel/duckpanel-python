@@ -2,6 +2,7 @@ import linecache
 import sys
 import traceback
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from test_delivery import server as server  # noqa: PLC0414 - pytest fixture
@@ -67,3 +68,27 @@ def test_fallback_and_hooks(monkeypatch):
         assert report["$mechanism"] == "exception"
         assert "line" not in report["$frames"][0]
         assert "column" not in report["$frames"][0]
+
+
+def test_non_error_exit(monkeypatch):
+    main, thread = Mock(), Mock()
+    monkeypatch.setattr(sys, "excepthook", main)
+    monkeypatch.setattr("threading.excepthook", thread)
+    reports = []
+    with ServerClient(
+        "key",
+        endpoint="http://127.0.0.1:9",
+        capture_errors=True,
+        before_send=reports.append,
+    ):
+        exc = KeyboardInterrupt()
+        args = SimpleNamespace(exc_value=SystemExit())
+        result = hooks._uncaught(KeyboardInterrupt, exc, None)
+        thread_result = hooks._thread_uncaught(args)
+        assert not reports
+        main.assert_called_once_with(KeyboardInterrupt, exc, None)
+        thread.assert_called_once_with(args)
+        assert result is main.return_value
+        assert thread_result is thread.return_value
+        hooks._uncaught(ValueError, ValueError(), None)
+        assert len(reports) == 1

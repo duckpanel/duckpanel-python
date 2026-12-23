@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- With `capture_errors=True`, both clients leave non-error exits such as Ctrl-C (`KeyboardInterrupt`) and `SystemExit` to Python without sending an error report.
 - Device clients now measure durations with `time` and `time_end`.
 - Device clients can set `screen` to include `$screen_name` in error reports. Use `duckpanel.route_name` to normalise paths.
 - Device clients accept `performance` and `performance_sample_rate`.

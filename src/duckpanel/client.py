@@ -316,12 +316,13 @@ class Client(_Delivery):
         self, kind: type[BaseException], exc: BaseException, tb: TracebackType | None
     ) -> Any:
         with suppress(Exception):
-            self._capture(exc, None, handled=False, fatal=True)
+            if isinstance(exc, Exception):
+                self._capture(exc, None, handled=False, fatal=True)
         return self._previous(kind, exc, tb)
 
     def _uncaught_thread(self, args: threading.ExceptHookArgs) -> Any:
         with suppress(Exception):
-            if args.exc_value is not None:
+            if isinstance(args.exc_value, Exception):
                 self._capture(args.exc_value, None, handled=False)
         return self._previous_thread(args)
 
