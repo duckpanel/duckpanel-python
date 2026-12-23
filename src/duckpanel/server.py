@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import atexit
 import json
+import math
 import platform
 import signal
 import sys
@@ -31,6 +32,61 @@ _DEVICE = {
 Props = dict[str, Any]
 
 
+class Timer:
+    def __init__(
+        self, client: ServerClient | None = None, name: str = "", uid: str = ""
+    ):
+        self._client = client
+        self._name = name
+        self._uid = uid
+        self._start = client._clock() if client else 0.0
+        self._ended = False
+
+    def __enter__(self) -> Timer:  # noqa: PYI034 - Python 3.10
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        if not self._ended:
+            self.end()
+
+    def end(self, props: Props | None = None) -> None:
+        client = self._client
+        if client is None:
+            return
+        with client._lock:
+            if self._ended:
+                client._warn("duckpanel: timer already ended")
+                return
+            self._ended = True
+            if not client._active():
+                return
+            try:
+                elapsed = (client._clock() - self._start) * 1000
+                if not 0 <= elapsed <= 86_400_000:
+                    raise ValueError
+                ms = math.floor(elapsed + 0.5)
+                stamp = now_ms()
+                if props is None:
+                    props = {}
+                if not isinstance(props, dict) or any(
+                    isinstance(k, str) and k.startswith("$") for k in props
+                ):
+                    raise ValueError
+                merged = {
+                    **client._auto,
+                    **props,
+                    "$name": self._name,
+                    "$duration_ms": ms,
+                }
+                if not valid_track("$timing", merged, client._warn, internal=True):
+                    return
+                days = event_ttl_days(client._ttl, stamp) if client._ttl else None
+                item = build_event("$timing", stamp, self._uid, merged, days)
+                client._queue_event(json.loads(encode_json(item)))
+            except (ValueError, TypeError, RuntimeError, OverflowError, OSError):
+                client._warn("duckpanel: invalid timing")
+
+
 class Context:
     def __init__(self, client: ServerClient, distinct_id: object, props: Props):
         self._client = client
@@ -39,6 +95,9 @@ class Context:
 
     def _resolve(self, value: object) -> object:
         return self._id if value is _MISSING else value
+
+    def time(self, name: str, *, distinct_id: object = _MISSING) -> Timer:
+        return self._client.time(name, self._resolve(distinct_id))
 
     def track(
         self,
@@ -85,6 +144,7 @@ class ServerClient(_Delivery):
         self, project_key: str, *, endpoint: str | None = None, **options: Any
     ) -> None:
         super().__init__(project_key, endpoint=endpoint, **options)
+        self._clock = clock.monotonic
         self._closing = False
         self.shutdown_timeout_ms = self._setting(
             options, "shutdown_timeout_ms", 5000, 0, 60000
@@ -130,6 +190,14 @@ class ServerClient(_Delivery):
             self._warn("duckpanel: invalid distinct_id")
             return False
         return True
+
+    def time(self, name: str, distinct_id: object = None) -> Timer:
+        with self._lock:
+            if not self._valid_id(distinct_id) or not isinstance(distinct_id, str):
+                return Timer()
+            if not valid_track(name, {}, self._warn, internal=True):
+                return Timer()
+            return Timer(self, name, distinct_id)
 
     def context(
         self, distinct_id: object = None, props: Props | None = None
@@ -402,6 +470,10 @@ class _Uninitialized(_Warnings):
     track = set_user_properties = set_once = increment = capture_error = flush = (
         shutdown
     ) = _ignore
+
+    def time(self, name: str, distinct_id: object = None) -> Timer:
+        self._ignore()
+        return Timer()
 
     def context(self, *args: object, **kwargs: object) -> _Uninitialized:
         self._ignore()

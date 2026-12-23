@@ -1,7 +1,9 @@
 import json
+import platform
 import signal
 import subprocess
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -129,6 +131,7 @@ def test_exit(server, end):
             "-c",
             f"""
 import sys,signal
+import time
 from duckpanel import ServerClient
 c=ServerClient("a&b",endpoint={server.endpoint!r},capture_errors=True)
 c.track("u","queued")
@@ -175,3 +178,118 @@ def test_reserved_hang(server):
         c.track("u", "read")
     assert server.warnings == ["duckpanel: $hang is reserved"]
     assert [e["event"] for e in events(server)] == ["read"]
+
+
+def test_uninitialized_timer(monkeypatch):
+    import duckpanel.server as sdk
+
+    monkeypatch.setattr(sdk, "_default", None)
+    warnings = []
+    timer = sdk.default_client(logger=warnings.append).time("job", "u")
+    assert isinstance(timer, sdk.Timer)
+    assert len(warnings) == 1
+    timer.end()
+    timer.end()
+    assert len(warnings) == 1
+
+
+def test_timer(server, monkeypatch):
+    with create(server, default_props={"d": 1}, app_version="42", ttl={"days": 2}) as c:
+        assert c._clock is time.monotonic
+        now = 0
+        c._clock = lambda: now
+        timer = c.time("job", "u-9")
+        now = 0.040
+        monkeypatch.setattr("duckpanel.server.now_ms", lambda: 123)
+        timer.end({"ok": True})
+        timer.end()
+        ctx = c.context("bound", {"ctx": 1})
+        ctx.time("job").end()
+        ctx.time("job", distinct_id="other").end()
+    assert server.warnings == ["duckpanel: timer already ended"]
+    first, bound, other = events(server)
+    assert first == {
+        "event": "$timing",
+        "distinct_id": "u-9",
+        "time": 123,
+        "ttl_days": 2,
+        "props": {
+            "$platform": "server",
+            "$runtime": "python",
+            "$runtime_version": platform.python_version(),
+            "$app_version": "42",
+            "ok": True,
+            "$name": "job",
+            "$duration_ms": 40,
+        },
+    }
+    assert [bound["distinct_id"], other["distinct_id"]] == ["bound", "other"]
+    for event in (bound, other):
+        assert "ctx" not in event["props"] and "d" not in event["props"]
+
+
+def test_timer_blocks(server):
+    with create(server) as c:
+        timer = c.time("auto", "u")
+        with timer as t:
+            assert t is timer
+        with c.time("manual", "u") as t:
+            t.end()
+        with pytest.raises(ValueError), c.time("raised", "u"):
+            raise ValueError
+    assert not server.warnings
+    assert [e["props"]["$name"] for e in events(server)] == ["auto", "manual", "raised"]
+
+
+def test_refused_timers(server):
+    def refused(name, uid):
+        before = len(server.warnings)
+        timer = c.time(name, uid)
+        assert len(server.warnings) == before + 1
+        timer.end()
+        timer.end()
+        assert len(server.warnings) == before + 1
+
+    with create(server) as c:
+        for uid in ("", 4, None):
+            refused("job", uid)
+        for name in ("x" * 256, "", 4):
+            refused(name, "u")
+        active = c.time("job", "u")
+    refused("job", "u")
+    before = len(server.warnings)
+    active.end()
+    assert server.warnings[before:] == ["duckpanel: client shut down"]
+    assert not events(server)
+
+
+def test_timer_duration(server):
+    with create(server) as c:
+        c._clock = lambda: now
+        for seconds in (
+            86400,
+            0.0014,
+            0.0025,
+            86400.001,
+            -1,
+            float("inf"),
+            float("nan"),
+        ):
+            now = 0
+            timer = c.time("job", "u")
+            now = seconds
+            timer.end()
+    assert len(server.warnings) == 4
+    assert [e["props"]["$duration_ms"] for e in events(server)] == [86400000, 1, 3]
+
+
+def test_invalid_timer_props(server):
+    with create(server) as c:
+        for props in ({"$x": 1}, {"big": "x" * 9000}, "bad"):
+            before = len(server.warnings)
+            timer = c.time("job", "u")
+            timer.end(props)
+            assert len(server.warnings) == before + 1
+            timer.end()
+            assert server.warnings[-1] == "duckpanel: timer already ended"
+    assert not events(server)
