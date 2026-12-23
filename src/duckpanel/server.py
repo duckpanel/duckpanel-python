@@ -249,8 +249,7 @@ class ServerClient(_Delivery):
                     {
                         "file": f.filename,
                         "function": f.name,
-                        "line": f.lineno,
-                        "column": getattr(f, "colno", 0) or 0,
+                        **errors.position(f),
                         "in_app": "site-packages" not in f.filename,
                     }
                     for f in reversed(stack[-100:])

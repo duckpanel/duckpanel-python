@@ -35,6 +35,16 @@ def cut(value: str, limit: int = 1024) -> str:
     return value[:limit].encode(errors="replace")[:limit].decode(errors="ignore")
 
 
+def position(frame: traceback.FrameSummary) -> dict[str, int]:
+    result = {}
+    if isinstance(frame.lineno, int) and frame.lineno >= 1:
+        result["line"] = frame.lineno
+    column = getattr(frame, "colno", None)
+    if column is not None:
+        result["column"] = column
+    return result
+
+
 def report_for(
     exc: BaseException, context: object, trail: list[Report], fields: Report
 ) -> Report:
@@ -44,14 +54,14 @@ def report_for(
             {
                 "file": cut(frame.filename),
                 "function": cut(frame.name),
-                "line": frame.lineno or 0,
-                "column": getattr(frame, "colno", None) or 0,
+                **position(frame),
                 "in_app": "site-packages" not in frame.filename
                 and not frame.filename.startswith("<frozen "),
             }
         )
     report: Report = {
         **fields,
+        "$mechanism": "exception",
         "$error_type": cut(type(exc).__name__),
         "$error_message": cut(str(exc), 8192),
         "$handled": True,
