@@ -244,6 +244,7 @@ class Client(_Delivery):
         self._auto = automatic_properties(options.get("app_version"))
         self._clock = time.monotonic
         self._timers: dict[str, float] = {}
+        self._screen: str | None = None
         self._trail: deque[dict[str, object]] = deque(maxlen=100)
         # capture_errors controls automatic listeners only. Core is manual-only.
         self._choice: bool | None = None
@@ -510,6 +511,20 @@ class Client(_Delivery):
             return str(uuid4())
         return self._session
 
+    def screen(self, name: str) -> None:
+        with self._lock:
+            if self._closed:
+                return
+            if not isinstance(name, str) or not name:
+                self._warn("duckpanel: screen name required")
+                return
+            if len(name) > 200:
+                name = name[:200]
+                self._warn("duckpanel: screen name cut to 200 characters")
+            self._screen = name
+            if not self._out:
+                self._trail.append({"t": now_ms(), "kind": "screen", "message": name})
+
     def _valid_timer(self, name: str) -> bool:
         if self._closed or self._out:
             return False
@@ -636,9 +651,10 @@ class Client(_Delivery):
                 return
             try:
                 limiter = self._limiter
-                report = errors.report_for(
-                    exc, context, list(self._trail), self._error_fields
-                )
+                fields = self._error_fields
+                if self._screen is not None:
+                    fields = {**fields, "$screen_name": self._screen}
+                report = errors.report_for(exc, context, list(self._trail), fields)
                 if self._before_send is not None:
                     edited = self._before_send(report)
                     if edited is None:
@@ -732,6 +748,7 @@ class _Uninitialized(_Warnings):
     def time_end(self, name: str, props: dict[str, object] | None = None) -> None:
         self._ignore()
 
+    screen = time
     track = identify = register = set_user_properties = set_once = increment = _ignore
     reset = opt_in = opt_out = has_opted_out = capture_error = flush = close = _ignore
 

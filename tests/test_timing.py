@@ -4,6 +4,7 @@ import time
 import pytest
 from test_delivery import server as server  # noqa: PLC0414
 
+import duckpanel
 from duckpanel import default_client
 
 
@@ -125,3 +126,83 @@ def test_before_init(monkeypatch):
     assert c.time("a") is None
     assert c.time_end("a") is None
     assert len(warnings) == 2
+    assert c.screen("home") is None
+    assert len(warnings) == 3
+
+
+@pytest.mark.parametrize(
+    ("route", "expected"),
+    [
+        ("/orders/8841", "/orders/*"),
+        ("/orders/8841?tab=items", "/orders/*"),
+        ("/docs/v1/intro#top", "/docs/v1/intro"),
+        ("/settings/profile", "/settings/profile"),
+        ("/u/3f2a9c1e-8b7d-4c6a-9e5f-1a2b3c4d5e6f/edit", "/u/*/edit"),
+        ("/blog/2024/12/my-post", "/blog/*/*/my-post"),
+        ("/level_1", "/level_1"),
+        ("/", "/"),
+        ("?tab=items", "/"),
+        ("abcDEF123456ghiJKL", "*"),
+        ("deadbeef1234", "*"),
+        ("deadbeefcafe", "deadbeefcafe"),
+        ("report-2024", "report-2024"),
+        ("v1", "v1"),
+        ("١٢٣", "١٢٣"),
+    ],
+)
+def test_route_name(route, expected):
+    assert duckpanel.route_name(route) == expected
+
+
+def test_screen(server):
+    seen = []
+
+    def before_send(report):
+        seen.append(report.get("$screen_name"))
+        return report
+
+    c = server.create(before_send=before_send)
+    c.capture_error(ValueError())
+    c.screen("Order 8841")
+    c.capture_error(TypeError())
+    first, second = events(c, server)
+    assert "$screen_name" not in first["props"]
+    assert seen == [None, "Order 8841"]
+    assert second["props"]["$screen_name"] == "Order 8841"
+    crumb = second["props"]["$trail"][-1]
+    assert crumb == {"t": crumb["t"], "kind": "screen", "message": "Order 8841"}
+
+
+def test_screen_validation(server):
+    c = server.create()
+    c.screen("x" * 300)
+    c.capture_error(ValueError())
+    c.screen("🦆" * 200)
+    c.screen("")
+    c.screen(None)
+    c.capture_error(TypeError())
+    assert server.warnings == [
+        "duckpanel: screen name cut to 200 characters",
+        "duckpanel: screen name required",
+        "duckpanel: screen name required",
+    ]
+    assert [e["props"]["$screen_name"] for e in events(c, server)] == [
+        "x" * 200,
+        "🦆" * 200,
+    ]
+
+
+def test_screen_lifetime(server):
+    c = server.create()
+    c.screen("home")
+    c.reset()
+    c.opt_out()
+    c.opt_in()
+    c.capture_error(ValueError())
+    assert events(c, server)[0]["props"]["$screen_name"] == "home"
+    c.opt_out()
+    c.screen("settings")
+    assert not c._trail
+    c.opt_in()
+    c.capture_error(TypeError())
+    assert events(c, server)[-1]["props"]["$screen_name"] == "settings"
