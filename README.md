@@ -74,6 +74,10 @@ except OSError as exc:
     raise
 ```
 
+Every error report carries `$mechanism: "exception"`. Frame lines start at 1. Columns start at 0 and count UTF-8 bytes as reported by the interpreter. The SDK omits missing positions. Python 3.10 omits columns.
+
+Both clients refuse these reserved event names in `track`: `$error`, `$timing`, `$app_start`, `$screen_load`, `$web_vitals`, `$hang`, `$frame_stats` and `$network_stats`.
+
 ## Server
 
 Share one thread-safe `ServerClient` per worker process. This standard-library WSGI example assumes authentication middleware sets `REMOTE_USER`.
@@ -102,6 +106,21 @@ For errors, an explicit non-empty string passed as `distinct_id` to `capture_err
 
 Events queue in memory only. Call `client.shutdown()` when the worker stops to allow up to five seconds for delivery by default (`shutdown_timeout_ms=5000`). The example relies on `atexit` for normal exit. A client created on the main thread with the default SIGTERM handler also flushes before re-raising SIGTERM. If your application handles SIGTERM, call `shutdown()` during cleanup.
 
+### Timings
+
+End a timer with optional properties, or let it end when a block exits.
+
+```python
+timer = client.time("import", user_id)
+n = import_rows()
+timer.end({"rows": n})
+
+with client.time("import", user_id):
+    import_rows()
+```
+
+Timers use a monotonic clock and round to whole milliseconds. The SDK warns and drops timings over 24 hours. A second `end()` warns and sends nothing. `request.time(name)` uses the bound ID. Timings include neither `default_props` nor context properties.
+
 ## Conformance
 
-Meets duckpanel contract 1.2. The device report shows 52 PASS / 0 FAIL / 3 SKIP. The server report shows 41 PASS / 0 FAIL / 1 SKIP. The suite skips C-SRV-8 because a long-running Python process keeps running after each response and needs no `per_request` flush.
+The server client meets duckpanel contract 1.3 (46 PASS / 0 FAIL / 1 SKIP in the untagged suite). The device client meets contract 1.2 for now (52 PASS / 0 FAIL / 3 SKIP). The suite skips C-SRV-8 because a long-running Python process keeps running after each response and needs no `per_request` flush.

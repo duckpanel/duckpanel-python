@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Server clients and contexts return timer handles from `time()` (contract 1.3 C-SRV-11).
+- Every error report includes `$mechanism: "exception"`.
+- `track` refuses reserved performance event names.
+- Error frames omit any line or column the interpreter does not provide.
+
 ## 0.1.0 (2026-12-21)
 
 The first Python SDK release includes device and server clients that meet

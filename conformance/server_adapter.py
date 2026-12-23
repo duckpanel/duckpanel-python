@@ -9,7 +9,7 @@ from duckpanel.ttl import ttl_days
 hello = {
     "sdk": SDK_NAME,
     "version": __version__,
-    "contract": "1.2",
+    "contract": "1.3",
     "capabilities": [
         "server",
         "context",
@@ -21,7 +21,9 @@ hello = {
     ],
     "skips": {},
 }
+now = 0
 handles = {}
+timers = {}
 output_lock = threading.Lock()
 
 
@@ -35,6 +37,7 @@ def warn(text):
 
 
 def execute(command):
+    global now
     client = server.default_client(logger=warn)
     props = command.get("props")
     options = command.get("options", {})
@@ -49,6 +52,11 @@ def execute(command):
                 **options,
                 logger=warn,
             )
+            server.default_client()._clock = lambda: now / 1000
+        case "clock":
+            now += command["advance_ms"]
+        case "time_end":
+            timers[command["timer"]].end(props)
         case "ttl_days":
             return ttl_days(command["ttl"], command["time_ms"])
         case "context":
@@ -59,7 +67,7 @@ def execute(command):
             client.flush()
         case "shutdown" | "close":
             client.shutdown()
-        case "track" | "set" | "set_once" | "add" | "capture_error":
+        case "track" | "set" | "set_once" | "add" | "capture_error" | "time":
             context = command.get("context")
             scoped = isinstance(context, str)
             target = handles[context] if scoped else client
@@ -67,6 +75,10 @@ def execute(command):
             if "distinct_id" in command:
                 identity["distinct_id"] = command["distinct_id"]
             match command["cmd"]:
+                case "time":
+                    handle = str(command["id"])
+                    timers[handle] = target.time(command["name"], **identity)
+                    return handle
                 case "track":
                     target.track(
                         event=command["event"], props=props, **identity, **options
