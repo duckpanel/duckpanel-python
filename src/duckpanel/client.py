@@ -20,7 +20,7 @@ from uuid import uuid4
 from . import errors, storage, transport
 from .endpoint import resolve_endpoint
 from .ttl import event_ttl_days, valid_ttl
-from .validation import valid_track
+from .validation import elapsed_ms, valid_track
 from .wire import batch_body, batch_path, build_event, encode_json
 
 
@@ -242,6 +242,8 @@ class Client(_Delivery):
         self._last: int | None = None
         self._super: dict[str, object] = {}
         self._auto = automatic_properties(options.get("app_version"))
+        self._clock = time.monotonic
+        self._timers: dict[str, float] = {}
         self._trail: deque[dict[str, object]] = deque(maxlen=100)
         # capture_errors controls automatic listeners only. Core is manual-only.
         self._choice: bool | None = None
@@ -479,6 +481,7 @@ class Client(_Delivery):
             return self._out
 
     def _discard(self) -> None:
+        self._timers.clear()
         self._limiter = errors.Limiter()
         self._queue.clear()
         self._outbox.clear()
@@ -506,6 +509,72 @@ class Client(_Delivery):
         if self._last is not None and stamp - self._last > 1800000:
             return str(uuid4())
         return self._session
+
+    def _valid_timer(self, name: str) -> bool:
+        if self._closed or self._out:
+            return False
+        if not isinstance(name, str) or not 1 <= len(name) <= 255:
+            self._warn("duckpanel: timer name must contain 1 to 255 characters")
+            return False
+        return True
+
+    def time(self, name: str) -> None:
+        with self._lock:
+            if not self._valid_timer(name):
+                return
+            if name in self._timers:
+                self._warn(f"duckpanel: timer {name} restarted")
+            elif len(self._timers) >= 100:
+                self._warn("duckpanel: too many timers")
+                return
+            self._timers[name] = self._clock()
+
+    def time_end(self, name: str, props: dict[str, object] | None = None) -> None:
+        with self._lock:
+            if not self._valid_timer(name):
+                return
+            start = self._timers.pop(name, None)
+            if start is None:
+                self._warn(f"duckpanel: timer {name} not running")
+                return
+            try:
+                ms = elapsed_ms(start, self._clock())
+                stamp = now_ms()
+                session = self._session_for(stamp)
+                if props is None:
+                    props = {}
+                if not isinstance(props, dict) or any(
+                    isinstance(k, str) and k.startswith("$") for k in props
+                ):
+                    raise ValueError
+                allowed = {
+                    "$platform",
+                    "$os",
+                    "$os_version",
+                    "$app_version",
+                    "$device_model",
+                }
+                merged = {
+                    **{k: v for k, v in self._auto.items() if k in allowed},
+                    "$session_id": session,
+                    **props,
+                    "$name": name,
+                    "$duration_ms": ms,
+                }
+                if not valid_track("$timing", merged, self._warn, internal=True):
+                    return
+                days = event_ttl_days(self._ttl, stamp) if self._ttl else None
+                item = build_event(
+                    "$timing",
+                    stamp,
+                    self._distinct_id,
+                    json.loads(encode_json(merged)),
+                    days,
+                )
+            except (ValueError, TypeError, RuntimeError, OverflowError):
+                self._warn("duckpanel: invalid timing")
+                return
+            self._enqueue(item, None, session, stamp)
 
     def track(
         self,
@@ -601,14 +670,15 @@ class Client(_Delivery):
     def _enqueue(
         self,
         item: dict[str, object],
-        crumb: dict[str, object],
+        crumb: dict[str, object] | None,
         session: str,
         stamp: int,
     ) -> None:
         if not self._queue:
             self._deadline = time.monotonic() + self.flush_interval
         self._session, self._last = session, stamp
-        self._trail.append(crumb)
+        if crumb is not None:
+            self._trail.append(crumb)
         self._queue.append(item)
         self._trim()
         self._append(item)
@@ -655,6 +725,12 @@ class _Uninitialized(_Warnings):
     def _ignore(self, *args: object, **kwargs: object) -> bool:
         self._warn("duckpanel: call init before using the client")
         return False
+
+    def time(self, name: str) -> None:
+        self._ignore()
+
+    def time_end(self, name: str, props: dict[str, object] | None = None) -> None:
+        self._ignore()
 
     track = identify = register = set_user_properties = set_once = increment = _ignore
     reset = opt_in = opt_out = has_opted_out = capture_error = flush = close = _ignore

@@ -1,3 +1,4 @@
+import math
 from collections.abc import Callable, Iterable
 
 from .wire import encode_json
@@ -63,3 +64,10 @@ def valid_track(
         warn(f"duckpanel: {reason}")
         return False
     return True
+
+
+def elapsed_ms(start: float, end: float) -> int:
+    elapsed = (end - start) * 1000
+    if not 0 <= elapsed <= 86_400_000:
+        raise ValueError
+    return math.floor(elapsed + 0.5)

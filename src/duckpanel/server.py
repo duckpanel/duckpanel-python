@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import atexit
 import json
-import math
 import platform
 import signal
 import sys
@@ -14,7 +13,7 @@ from typing import Any
 from . import errors
 from .client import _Delivery, _host_version, _Warnings, now_ms
 from .ttl import event_ttl_days, valid_ttl
-from .validation import valid_track
+from .validation import elapsed_ms, valid_track
 from .wire import build_event, encode_json
 
 _MISSING = object()
@@ -61,10 +60,7 @@ class Timer:
             if not client._active():
                 return
             try:
-                elapsed = (client._clock() - self._start) * 1000
-                if not 0 <= elapsed <= 86_400_000:
-                    raise ValueError
-                ms = math.floor(elapsed + 0.5)
+                ms = elapsed_ms(self._start, client._clock())
                 stamp = now_ms()
                 if props is None:
                     props = {}
