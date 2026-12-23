@@ -87,6 +87,9 @@ def test_pending_delivery(server, previous):
     assert server.seen.wait(2)
     err = ValueError()
     sys.excepthook(ValueError, err, None)
+    assert not server.gate.is_set()
+    with c._lock:
+        assert len(c._outbox) == 1
     previous[0].assert_called_once_with(ValueError, err, None)
     assert json.loads(c._path.read_text())["queue"][0]["event"] == "$error"
     server.gate.set()
