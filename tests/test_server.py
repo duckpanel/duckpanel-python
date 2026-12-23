@@ -131,7 +131,6 @@ def test_exit(server, end):
             "-c",
             f"""
 import sys,signal
-import time
 from duckpanel import ServerClient
 c=ServerClient("a&b",endpoint={server.endpoint!r},capture_errors=True)
 c.track("u","queued")
