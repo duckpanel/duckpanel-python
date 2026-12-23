@@ -236,6 +236,32 @@ class Client(_Delivery):
         self, project_key: str, *, endpoint: str | None = None, **options: Any
     ) -> None:
         super().__init__(project_key, endpoint=endpoint, **options)
+        self._performance = dict.fromkeys(
+            ("app_start", "screen_load", "web_vitals", "hangs", "frames", "network"),
+            True,
+        )
+        performance = options.get("performance")
+        if performance is not None:
+            if isinstance(performance, dict) and all(
+                key in self._performance and isinstance(value, bool)
+                for key, value in performance.items()
+            ):
+                self._performance.update(performance)
+            else:
+                self._warn("duckpanel: invalid performance, using defaults")
+
+        rate = options.get("performance_sample_rate", 1)
+        if type(rate) not in (float, int) or (
+            isinstance(rate, float) and math.isnan(rate)
+        ):
+            self._warn("duckpanel: invalid performance_sample_rate, using 1")
+            rate = 1
+        elif not 0 <= rate <= 1:
+            self._warn("duckpanel: performance_sample_rate clamped to 0–1")
+            rate = min(1, max(0, rate))
+        self._performance_sample_rate = rate
+        self._sample: float | None = None
+
         self._distinct_id = str(uuid4())
         self._anon_id = self._distinct_id
         self._session = str(uuid4())
@@ -266,6 +292,8 @@ class Client(_Delivery):
             self._restore()
         except (OSError, TypeError, ValueError, RuntimeError, KeyError, AttributeError):
             self._warn("duckpanel: cannot load state, starting empty")
+        if self._sample is None:
+            self._sample = random.random()
         if self._out:
             self._discard()
         self._trim()
@@ -359,6 +387,9 @@ class Client(_Delivery):
         if not isinstance(anon, str) or not anon or not isinstance(registered, dict):
             raise ValueError
         encode_json([queue, registered, anon, identity])
+        sample = state.get("sample")
+        if isinstance(sample, float) and 0 <= sample < 1:
+            self._sample = sample
         self._anon_id = anon
         self._super = registered
         self._queue, self._outbox, self._dropped, self._distinct_id = (
@@ -378,6 +409,7 @@ class Client(_Delivery):
                 encode_json(
                     {
                         "journal_seq": self._journal_seq,
+                        "sample": self._sample,
                         "queue": self._queue,
                         "anon_id": self._anon_id,
                         "super": self._super,

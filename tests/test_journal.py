@@ -193,3 +193,13 @@ def test_delivery_persisted_before_next_attempt(offline, path, monkeypatch):
     first, second = snapshots
     assert len(first) == 2
     assert second == first[1:]
+
+
+@pytest.mark.parametrize(
+    "fields", [{}, {"sample": "x"}, {"sample": 2}, {"sample": 0}, {"sample": 1.0}]
+)
+def test_redraw_sample_keeps_queue(path, restore, monkeypatch, fields):
+    snapshot(path, **fields)
+    monkeypatch.setattr("duckpanel.client.random.random", lambda: 0.75)
+    assert restore()[0]["events"] == [item(1)]
+    assert json.loads(path.read_text())["sample"] == 0.75
