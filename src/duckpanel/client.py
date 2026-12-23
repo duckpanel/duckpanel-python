@@ -11,9 +11,11 @@ import sys
 import threading
 import time
 from collections import deque
+from contextlib import suppress
 from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
+from types import MethodType, TracebackType
 from typing import Any
 from uuid import uuid4
 
@@ -272,7 +274,7 @@ class Client(_Delivery):
         self._timers: dict[str, float] = {}
         self._screen: str | None = None
         self._trail: deque[dict[str, object]] = deque(maxlen=100)
-        # capture_errors controls automatic listeners only. Core is manual-only.
+        self._hooks_enabled = options.get("capture_errors") is True
         self._choice: bool | None = None
         self._out = options.get("opt_out_by_default") is True
         self._journal_seq = 0
@@ -302,6 +304,49 @@ class Client(_Delivery):
         self._worker = threading.Thread(target=self._run, daemon=True)
         self._worker.start()
         atexit.register(self.close)
+        if self._hooks_enabled:
+            self._previous = sys.excepthook
+            self._previous_thread = threading.excepthook
+            self._hook = self._uncaught
+            self._thread_hook = self._uncaught_thread
+            sys.excepthook = self._hook
+            threading.excepthook = self._thread_hook
+
+    def _uncaught(
+        self, kind: type[BaseException], exc: BaseException, tb: TracebackType | None
+    ) -> Any:
+        with suppress(Exception):
+            self._capture(exc, None, handled=False, fatal=True)
+        return self._previous(kind, exc, tb)
+
+    def _uncaught_thread(self, args: threading.ExceptHookArgs) -> Any:
+        with suppress(Exception):
+            if args.exc_value is not None:
+                self._capture(args.exc_value, None, handled=False)
+        return self._previous_thread(args)
+
+    def _restore_hooks(self) -> None:
+        # An earlier client may have closed while this client was on top.
+        if sys.excepthook is self._hook:
+            main = self._previous
+            while (
+                isinstance(main, MethodType)
+                and main.__func__ is Client._uncaught
+                and isinstance(main.__self__, Client)
+                and main.__self__._closed
+            ):
+                main = main.__self__._previous
+            sys.excepthook = main
+        if threading.excepthook is self._thread_hook:
+            thread = self._previous_thread
+            while (
+                isinstance(thread, MethodType)
+                and thread.__func__ is Client._uncaught_thread
+                and isinstance(thread.__self__, Client)
+                and thread.__self__._closed
+            ):
+                thread = thread.__self__._previous_thread
+            threading.excepthook = thread
 
     def _restore(self) -> None:
         if self._path is None:
@@ -678,6 +723,16 @@ class Client(_Delivery):
     def capture_error(
         self, exc: BaseException, context: dict[str, object] | None = None
     ) -> None:
+        self._capture(exc, context)
+
+    def _capture(
+        self,
+        exc: BaseException,
+        context: dict[str, object] | None,
+        *,
+        handled: bool = True,
+        fatal: bool = False,
+    ) -> None:
         with self._lock:
             if self._closed or self._out:
                 return
@@ -687,6 +742,8 @@ class Client(_Delivery):
                 if self._screen is not None:
                     fields = {**fields, "$screen_name": self._screen}
                 report = errors.report_for(exc, context, list(self._trail), fields)
+                report["$handled"] = handled
+                report["$fatal"] = fatal
                 if self._before_send is not None:
                     edited = self._before_send(report)
                     if edited is None:
@@ -746,6 +803,8 @@ class Client(_Delivery):
             self.flush(5)
             self._closed = True
             self._lock.notify_all()
+            if self._hooks_enabled:
+                self._restore_hooks()
             atexit.unregister(self.close)
 
 
