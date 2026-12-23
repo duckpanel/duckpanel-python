@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Device clients now measure durations with `time` and `time_end`.
+- Device clients can set `screen` to include `$screen_name` in error reports. Use `duckpanel.route_name` to normalise paths.
+- Device clients accept `performance` and `performance_sample_rate`.
+- On the device client, `capture_errors=True` was accepted and ignored in 0.1.0; it now installs uncaught-error hooks, so an app that already passes it starts sending uncaught errors after upgrading.
 - Server clients and contexts return timer handles from `time()` (contract 1.3 C-SRV-11).
 - Every error report includes `$mechanism: "exception"`.
 - `track` refuses reserved performance event names.

@@ -78,6 +78,28 @@ Every error report carries `$mechanism: "exception"`. Frame lines start at 1. Co
 
 Both clients refuse these reserved event names in `track`: `$error`, `$timing`, `$app_start`, `$screen_load`, `$web_vitals`, `$hang`, `$frame_stats` and `$network_stats`.
 
+## Uncaught errors
+
+Set `capture_errors=True` when creating the device client to report uncaught exceptions. The SDK chains `sys.excepthook` and `threading.excepthook`, preserving Python’s usual output and exit behaviour. Call `client.close()` to remove the hooks.
+
+## Timings
+
+```python
+client.time("import")
+n = import_rows()
+client.time_end("import", {"rows": n})
+```
+
+The device client measures whole milliseconds with a monotonic clock. It allows up to 100 running timers, warns on misuse and drops durations over 24 hours. Timings exclude super properties.
+
+## Screens
+
+Call `client.screen(name)` to include the current screen as `$screen_name` in error reports. The device client sends the name as given, truncated to 200 characters. Keep IDs out of names. For paths, use `client.screen(duckpanel.route_name(path))`.
+
+## Performance options
+
+The device client accepts `performance` and `performance_sample_rate` for contract compatibility. Python collects no automatic performance measurements.
+
 ## Server
 
 Share one thread-safe `ServerClient` per worker process. This standard-library WSGI example assumes authentication middleware sets `REMOTE_USER`.
@@ -123,4 +145,4 @@ Timers use a monotonic clock and round to whole milliseconds. The SDK warns and 
 
 ## Conformance
 
-The server client meets duckpanel contract 1.3 (46 PASS / 0 FAIL / 1 SKIP in the untagged suite). The device client meets contract 1.2 for now (52 PASS / 0 FAIL / 3 SKIP). The suite skips C-SRV-8 because a long-running Python process keeps running after each response and needs no `per_request` flush.
+Both clients meet duckpanel contract 1.3 in the untagged suite (device 61 PASS / 0 FAIL / 16 SKIP, server 46 PASS / 0 FAIL / 1 SKIP). The device client skips the performance, hang and attachment rules because Python measures none of them automatically. The suite skips C-SRV-8 because a long-running Python process keeps running after each response and needs no `per_request` flush.

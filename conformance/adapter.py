@@ -11,7 +11,7 @@ from duckpanel.ttl import ttl_days
 hello = {
     "sdk": SDK_NAME,
     "version": __version__,
-    "contract": "1.2",
+    "contract": "1.3",
     "capabilities": [
         "device_info",
         "dev_environment",
@@ -26,10 +26,11 @@ hello = {
         "C-PLAT-5": "The standalone Python script lacks host package metadata.",
         "C-PLAT-8": "Headless Python has no shell background notifications.",
         "C-PLAT-9": "Python has no browser page lifecycle.",
-        "C-PLAT-11": "The core supports manual capture only.",
+        "C-PLAT-11": "Uncaught error hooks are covered by the SDK's own tests.",
         "C-PLAT-12": "The core has no console hook.",
     },
 }
+now = 0
 output_lock = threading.Lock()
 
 
@@ -43,6 +44,9 @@ def warn(text):
 
 
 def execute(command):
+    global now
+    if command["cmd"] == "route_name":
+        return duckpanel.route_name(command["route"])
     client = duckpanel.default_client(logger=warn)
     props = command.get("props")
     options = command.get("options", {})
@@ -58,6 +62,17 @@ def execute(command):
                 storage_directory=os.environ["DUCKPANEL_CONFORMANCE_STATE_DIR"],
                 logger=warn,
             )
+            duckpanel.default_client()._clock = lambda: now / 1000
+        case "clock":
+            now += command["advance_ms"]
+        case "time":
+            client.time(command["name"])
+        case "time_end":
+            client.time_end(command["name"], props)
+        case "screen":
+            client.screen(command["name"])
+        case "route":
+            client.screen(duckpanel.route_name(command["path"]))
         case "ttl_days":
             return ttl_days(command["ttl"], command["time_ms"])
         case "track":
@@ -82,7 +97,12 @@ def execute(command):
         case "has_opted_out":
             return client.has_opted_out()
         case "capture_error":
-            client.capture_error(Exception(command["message"]), command.get("context"))
+            exc = Exception(command["message"])
+            context = command.get("context")
+            if command.get("unhandled"):
+                client._capture(exc, context, handled=False, fatal=True)
+            else:
+                client.capture_error(exc, context)
         case "flush" | "background":
             client.flush()
         case "close":
