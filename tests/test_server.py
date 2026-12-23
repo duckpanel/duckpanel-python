@@ -167,3 +167,11 @@ def test_default_server(server, monkeypatch):
         sdk.default_client().track("u", "ready")
     assert len(server.warnings) == 2
     assert [e["event"] for e in events(server)] == ["ready"]
+
+
+def test_reserved_hang(server):
+    with create(server) as c:
+        c.track("u", "$hang")
+        c.track("u", "read")
+    assert server.warnings == ["duckpanel: $hang is reserved"]
+    assert [e["event"] for e in events(server)] == ["read"]

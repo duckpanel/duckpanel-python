@@ -2,6 +2,17 @@ from collections.abc import Callable, Iterable
 
 from .wire import encode_json
 
+RESERVED = {
+    "$error",
+    "$timing",
+    "$app_start",
+    "$screen_load",
+    "$web_vitals",
+    "$hang",
+    "$frame_stats",
+    "$network_stats",
+}
+
 
 def _within_depth(value: object, remaining: int = 3) -> bool:
     children: Iterable[object]
@@ -16,11 +27,11 @@ def _within_depth(value: object, remaining: int = 3) -> bool:
     )
 
 
-def _reason(name: object, props: object) -> str | None:
+def _reason(name: object, props: object, internal: bool) -> str | None:
     if not isinstance(name, str) or not 1 <= len(name) <= 255:
         return "event name must contain 1 to 255 characters"
-    if name == "$error":
-        return "$error is reserved for error capture"
+    if not internal and name in RESERVED:
+        return f"{name} is reserved"
     if not isinstance(props, dict):
         return "properties must be an object"
     if len(props) > 255:
@@ -41,9 +52,13 @@ def _reason(name: object, props: object) -> str | None:
 
 
 def valid_track(
-    name: object, merged_props: object, warn: Callable[[str], None]
+    name: object,
+    merged_props: object,
+    warn: Callable[[str], None],
+    *,
+    internal: bool = False,
 ) -> bool:
-    reason = _reason(name, merged_props)
+    reason = _reason(name, merged_props, internal)
     if reason:
         warn(f"duckpanel: {reason}")
         return False

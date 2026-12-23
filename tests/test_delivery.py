@@ -477,3 +477,14 @@ def test_retry_endpoint(profile, server, tmp_path, monkeypatch):
         ]
     finally:
         good.close() if profile == "client" else good.shutdown()
+
+
+def test_reserved_timing(server):
+    c = server.create()
+    c.track("$timing")
+    c.track("read")
+    assert c.flush(10)
+    assert server.warnings == ["duckpanel: $timing is reserved"]
+    assert [e["event"] for b in server.bodies for e in json.loads(b)["events"]] == [
+        "read"
+    ]

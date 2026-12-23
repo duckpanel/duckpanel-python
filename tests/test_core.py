@@ -21,7 +21,8 @@ WARNING = "duckpanel: ttl must be { months, weeks, days } in whole numbers, addi
 @pytest.mark.parametrize("path", REQUESTS, ids=lambda p: p.stem)
 def test_wire(path):
     expected = json.loads(path.read_text())
-    assert batch_path("test") == expected.pop("_url")
+    assert batch_path("test") == expected["_url"]
+    expected = {k: v for k, v in expected.items() if not k.startswith("_")}
     expected["sdk"].update(name="python", version="0.1.0")
     events = [build_event(**item) for item in expected["events"]]
     actual = json.loads(batch_body(events, expected["sdk"].get("dropped", 0)))
@@ -115,3 +116,29 @@ def test_ttl_limits():
     assert valid_ttl(None, 0, pytest.fail) is None
     for days in (1, 3650):
         assert valid_ttl({"days": days}, 0, pytest.fail) == {"days": days}
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "$error",
+        "$timing",
+        "$app_start",
+        "$screen_load",
+        "$web_vitals",
+        "$hang",
+        "$frame_stats",
+        "$network_stats",
+    ],
+)
+def test_reserved_name(name):
+    warnings = []
+    assert not valid_track(name, {}, warnings.append)
+    assert warnings == [f"duckpanel: {name} is reserved"]
+
+
+def test_internal_timing():
+    assert valid_track("$timing", {}, pytest.fail, internal=True)
+    warnings = []
+    assert not valid_track("$timing", [], warnings.append, internal=True)
+    assert warnings == ["duckpanel: properties must be an object"]
