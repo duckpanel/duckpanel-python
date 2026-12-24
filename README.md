@@ -78,6 +78,8 @@ On a user’s device, error frames now send the module path or `/` plus the file
 
 Every error report carries `$mechanism: "exception"`. Frame lines start at 1. Columns start at 0 and count UTF-8 bytes as reported by the interpreter. The SDK omits missing positions. Python 3.10 omits columns.
 
+The SDK sends the error message exactly as `str(exc)` gives it. To scrub it, pass a `before_send` function when creating either client, edit `report["$error_message"]` in it and return the report, or return `None` to drop the report.
+
 Both clients refuse these reserved event names in `track`: `$error`, `$timing`, `$app_start`, `$screen_load`, `$web_vitals`, `$hang`, `$frame_stats` and `$network_stats`.
 
 ## Uncaught errors
