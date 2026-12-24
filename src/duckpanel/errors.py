@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import json
+import re
 import traceback
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from typing import Any
 
 from .wire import encode_json
@@ -45,20 +46,53 @@ def position(frame: traceback.FrameSummary) -> dict[str, int]:
     return result
 
 
+def device_file(name: str, module: object) -> str | None:
+    if name.lower().startswith(("http:", "https:")):
+        return name
+    path = name.replace("\\", "/")
+    if isinstance(module, str) and all(
+        part.isidentifier() for part in module.split(".")
+    ):
+        base = module.replace(".", "/")
+        for suffix in (base + ".py", base + "/__init__.py"):
+            if path.endswith("/" + suffix):
+                return suffix
+    clean = path.split("?", 1)[0].split("#", 1)[0]
+    leaf = clean.rsplit("/", 1)[-1]
+    if not leaf:
+        return None
+    if re.match(r"(?i)^(file:|[a-z]:/|/)", path) or ".." in clean.split("/"):
+        return "/" + leaf
+    return name
+
+
 def report_for(
-    exc: BaseException, context: object, trail: list[Report], fields: Report
+    exc: BaseException,
+    context: object,
+    trail: list[Report],
+    fields: Report,
+    *,
+    device: bool = False,
 ) -> Report:
     frames = []
-    for frame in reversed(traceback.extract_tb(exc.__traceback__, limit=-100)):
-        frames.append(
-            {
-                "file": cut(frame.filename),
-                "function": cut(frame.name),
-                **position(frame),
-                "in_app": "site-packages" not in frame.filename
-                and not frame.filename.startswith("<frozen "),
-            }
+    modules: deque[object] = deque(maxlen=100)
+    if device:
+        modules.extend(
+            f.f_globals.get("__name__") for f, _ in traceback.walk_tb(exc.__traceback__)
         )
+    for frame in reversed(traceback.extract_tb(exc.__traceback__, limit=-100)):
+        item: Report = {
+            "function": cut(frame.name),
+            **position(frame),
+            "in_app": "site-packages" not in frame.filename
+            and not frame.filename.startswith("<frozen "),
+        }
+        filename = (
+            device_file(frame.filename, modules.pop()) if device else frame.filename
+        )
+        if filename is not None:
+            item["file"] = cut(filename)
+        frames.append(item)
     report: Report = {
         **fields,
         "$mechanism": "exception",

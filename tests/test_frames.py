@@ -92,3 +92,56 @@ def test_non_error_exit(monkeypatch):
         assert thread_result is thread.return_value
         hooks._uncaught(ValueError, ValueError(), None)
         assert len(reports) == 1
+
+
+@pytest.mark.parametrize(
+    ("name", "module", "expected"),
+    [
+        ("/home/user/app/main.py", "__main__", "/main.py"),
+        (r"C:\Users\user\app\main.py", None, "/main.py"),
+        ("C:/app/main.py", None, "/main.py"),
+        (r"\\share\app\main.py", None, "/main.py"),
+        ("file:///home/user/app/dist/main.js?x=1#y", None, "/main.js"),
+        ("app/main.py", None, "app/main.py"),
+        (r"app\..\main.py", None, "/main.py"),
+        ("http://example.org/main.js", None, "http://example.org/main.js"),
+        ("https://example.org/main.js", None, "https://example.org/main.js"),
+        ("<stdin>", None, "<stdin>"),
+        ("<frozen importlib._bootstrap>", None, "<frozen importlib._bootstrap>"),
+        ("/app/", None, None),
+        (r"C:\app\pkg\sub\mod.py", "pkg.sub.mod", "pkg/sub/mod.py"),
+        ("/app/pkg/__init__.py", "pkg", "pkg/__init__.py"),
+        ("/app/otherpkg/mod.py", "pkg.mod", "/mod.py"),
+    ],
+)
+def test_device_file(name, module, expected):
+    assert errors.device_file(name, module) == expected
+
+
+def test_frame_files(server):
+    path = "/app/site-packages/pkg/mod.py"
+    device = server.create(capture_errors=False)
+    with create(server) as client:
+        try:
+            exec(  # noqa: S102 - fixed source with a synthetic filename
+                compile("raise ValueError()", path, "exec"), {"__name__": "pkg.mod"}
+            )
+        except ValueError as exc:
+            device.capture_error(exc)
+            device.close()
+            client.capture_error(exc)
+    short, full = [
+        e["props"]["$frames"] for e in events(server) if e["event"] == "$error"
+    ]
+    assert [f["file"] for f in full] == [path, __file__]
+    assert short[0]["file"] == "pkg/mod.py"
+    assert short[0]["in_app"] is False
+    assert short[1]["file"] in ("test_frames.py", "/test_frames.py")
+
+
+def test_missing_device_file():
+    try:
+        exec(compile("raise ValueError()", "/app/", "exec"))  # noqa: S102
+    except ValueError as exc:
+        report = errors.report_for(exc, None, [], {}, device=True)
+    assert "file" not in report["$frames"][0]

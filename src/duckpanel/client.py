@@ -742,7 +742,9 @@ class Client(_Delivery):
                 fields = self._error_fields
                 if self._screen is not None:
                     fields = {**fields, "$screen_name": self._screen}
-                report = errors.report_for(exc, context, list(self._trail), fields)
+                report = errors.report_for(
+                    exc, context, list(self._trail), fields, device=True
+                )
                 report["$handled"] = handled
                 report["$fatal"] = fatal
                 if self._before_send is not None:

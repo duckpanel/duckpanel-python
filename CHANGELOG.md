@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- On a user’s device, error frames now send the module path or `/` plus the file name instead of the full path sent in 0.1.0, while servers keep full paths.
 - A server context created without a valid `distinct_id` still warns, and now keeps its properties for calls that pass their own `distinct_id`.
 - With `capture_errors=True`, both clients leave non-error exits such as Ctrl-C (`KeyboardInterrupt`) and `SystemExit` to Python without sending an error report.
 - Device clients now measure durations with `time` and `time_end`.

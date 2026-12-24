@@ -74,6 +74,8 @@ except OSError as exc:
     raise
 ```
 
+On a user’s device, error frames now send the module path or `/` plus the file name instead of the full path sent in 0.1.0, while servers keep full paths.
+
 Every error report carries `$mechanism: "exception"`. Frame lines start at 1. Columns start at 0 and count UTF-8 bytes as reported by the interpreter. The SDK omits missing positions. Python 3.10 omits columns.
 
 Both clients refuse these reserved event names in `track`: `$error`, `$timing`, `$app_start`, `$screen_load`, `$web_vitals`, `$hang`, `$frame_stats` and `$network_stats`.
