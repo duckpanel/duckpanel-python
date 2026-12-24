@@ -200,7 +200,7 @@ class ServerClient(_Delivery):
     ) -> Context:
         with self._lock:
             if not self._valid_id(distinct_id):
-                return Context(self, None, {})
+                return Context(self, None, self._snapshot(props))
             return Context(self, distinct_id, self._snapshot(props))
 
     def track(

@@ -292,3 +292,14 @@ def test_invalid_timer_props(server):
             timer.end()
             assert server.warnings[-1] == "duckpanel: timer already ended"
     assert not events(server)
+
+
+def test_context_without_id_keeps_props(server):
+    with create(server) as c:
+        ctx = c.context(None, {"k": 1})
+        assert server.warnings == ["duckpanel: invalid distinct_id"]
+        ctx.track("e")
+        assert len(server.warnings) == 2
+        ctx.track("e", distinct_id="u")
+    (event,) = events(server)
+    assert event["distinct_id"] == "u" and event["props"]["k"] == 1
