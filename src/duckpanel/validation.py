@@ -1,10 +1,12 @@
 import math
+import re
 from collections.abc import Callable, Iterable
 
 from .wire import encode_json
 
 RESERVED = {
     "$error",
+    "$group_set",
     "$timing",
     "$app_start",
     "$screen_load",
@@ -25,6 +27,26 @@ _RESERVED_PROPS = {
     "$utm_term",
     "$utm_content",
 }
+
+
+def valid_group_type(name: object) -> bool:
+    return isinstance(name, str) and re.fullmatch(r"[a-z0-9_]{1,40}", name) is not None
+
+
+def valid_group(name: object, group_id: object) -> bool:
+    return (
+        valid_group_type(name)
+        and isinstance(group_id, str)
+        and 1 <= len(group_id) <= 255
+    )
+
+
+def valid_groups(groups: object) -> bool:
+    return (
+        isinstance(groups, dict)
+        and len(groups) <= 5
+        and all(valid_group(k, v) for k, v in groups.items())
+    )
 
 
 def drop_reserved(

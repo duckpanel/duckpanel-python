@@ -518,3 +518,68 @@ def test_reserved_properties(server):
     for event in c._queue:
         assert "$groups" not in event["props"]
         assert event["props"]["ok"] == 1
+
+
+def test_groups(server):
+    c = server.create()
+    c.group("company", "a", {"plan": "pro"})
+    c.group("team", "b")
+    c.track("both")
+    c.group("team", None)
+    c.capture_error(ValueError())
+    c.time("work")
+    c.time_end("work")
+    update, both, error, timing = c._queue
+    assert update["event"] == "$group_set"
+    props = update["props"]
+    assert props["$group_type"] == "company"
+    assert props["$group_id"] == "a"
+    assert props["$set"] == {"plan": "pro"}
+    assert props["$groups"] == error["props"]["$groups"] == {"company": "a"}
+    assert both["props"]["$groups"] == {"company": "a", "team": "b"}
+    assert "$groups" not in timing["props"]
+
+
+def test_group_lifetime(server):
+    c = server.create()
+    c.group("company", "a")
+    c.opt_out()
+    c.group("company", "b", {})
+    c.opt_in()
+    c.close()
+    c = server.create()
+    c.track("restored")
+    c.reset()
+    c.track("reset")
+    first, second = c._queue
+    assert first["props"]["$groups"] == {"company": "a"}
+    assert "$groups" not in second["props"]
+
+
+def test_group_limits(server):
+    c = server.create()
+    groups = dict.fromkeys("abcde", "1")
+    for key in groups:
+        c.group(key, "1")
+    for args in [
+        ("Company", "2", {}),
+        ("a", "", {}),
+        ("a", "x" * 256, {}),
+        ("sixth", "2", {}),
+        ("a", "2", []),
+        ("a", "2", {"bad": object()}),
+        ("a", "2", {"deep": [[[1]]]}),
+    ]:
+        before = len(server.warnings)
+        c.group(*args)
+        assert len(server.warnings) > before
+    c.track("unchanged")
+    (event,) = c._queue
+    assert event["props"]["$groups"] == groups
+
+
+def test_group_set_reserved(server):
+    c = server.create()
+    c.track("$group_set")
+    assert server.warnings == ["duckpanel: $group_set is reserved"]
+    assert not c._queue

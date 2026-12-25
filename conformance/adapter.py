@@ -16,6 +16,7 @@ hello = {
         "release_on_events",
         "session_start",
         "screen_on_events",
+        "groups",
         "device_info",
         "dev_environment",
         "storage",
@@ -72,6 +73,8 @@ def execute(command):
             client.time(command["name"])
         case "time_end":
             client.time_end(command["name"], props)
+        case "group":
+            client.group(command["type"], command.get("group_id"), command.get("props"))
         case "screen":
             client.screen(command["name"])
         case "route":

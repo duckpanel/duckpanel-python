@@ -22,7 +22,13 @@ from uuid import uuid4
 from . import errors, storage, transport
 from .endpoint import resolve_endpoint
 from .ttl import event_ttl_days, valid_ttl
-from .validation import drop_reserved, elapsed_ms, valid_track
+from .validation import (
+    drop_reserved,
+    elapsed_ms,
+    valid_group_type,
+    valid_groups,
+    valid_track,
+)
 from .wire import batch_body, batch_path, build_event, encode_json
 
 
@@ -275,6 +281,7 @@ class Client(_Delivery):
         self._session = str(uuid4())
         self._marked: str | None = None
         self._last: int | None = None
+        self._groups: dict[str, str] = {}
         self._super: dict[str, object] = {}
         self._auto = automatic_properties(options.get("app_version"))
         self._auto.update(self._release_fields)
@@ -440,12 +447,16 @@ class Client(_Delivery):
         registered = state.get("super", {})
         if not isinstance(anon, str) or not anon or not isinstance(registered, dict):
             raise ValueError
-        encode_json([queue, registered, anon, identity])
+        groups = state.get("groups", {})
+        if not valid_groups(groups):
+            raise ValueError
+        encode_json([queue, registered, anon, identity, groups])
         sample = state.get("sample")
         if isinstance(sample, float) and 0 <= sample < 1:
             self._sample = sample
         self._anon_id = anon
-        self._super = registered
+        self._super = drop_reserved(registered, lambda _: None)
+        self._groups = groups
         self._queue, self._outbox, self._dropped, self._distinct_id = (
             queue,
             batches,
@@ -467,6 +478,7 @@ class Client(_Delivery):
                         "queue": self._queue,
                         "anon_id": self._anon_id,
                         "super": self._super,
+                        "groups": self._groups,
                         "opt_out": self._choice,
                         "dropped": self._dropped,
                         "distinct_id": self._distinct_id,
@@ -562,6 +574,7 @@ class Client(_Delivery):
             self._session = str(uuid4())
             self._last = None
             self._super.clear()
+            self._groups.clear()
             self._trail.clear()
             self._save()
 
@@ -684,11 +697,56 @@ class Client(_Delivery):
                 return
             self._enqueue(item, None, session, stamp)
 
+    def group(
+        self,
+        type: str,
+        group_id: str | None = None,
+        properties: dict[str, object] | None = None,
+    ) -> None:
+        with self._lock:
+            if self._closed or self._out:
+                return
+            if not valid_group_type(type):
+                self._warn("duckpanel: invalid group type")
+                return
+            groups = self._groups.copy()
+            if group_id is None:
+                groups.pop(type, None)
+            else:
+                groups[type] = group_id
+            if not valid_groups(groups):
+                self._warn("duckpanel: invalid group id or more than five groups")
+                return
+            if properties is not None:
+                fields: dict[str, object] = {
+                    "$group_type": type,
+                    "$group_id": group_id,
+                    "$set": properties,
+                }
+                if not valid_track("group", properties, self._warn) or not valid_track(
+                    "$group_set", fields, self._warn, internal=True
+                ):
+                    return
+            self._groups = groups
+            self._save()
+            if group_id is not None and properties is not None:
+                self._track("$group_set", fields, None, internal=True)
+
     def track(
         self,
         event: str,
         properties: dict[str, object] | None = None,
         ttl: object = None,
+    ) -> None:
+        self._track(event, properties, ttl, internal=False)
+
+    def _track(
+        self,
+        event: str,
+        properties: dict[str, object] | None,
+        ttl: object,
+        *,
+        internal: bool,
     ) -> None:
         with self._lock:
             if self._closed or self._out:
@@ -708,9 +766,11 @@ class Client(_Delivery):
                 if self._screen is not None:
                     props["$screen_name"] = self._screen
                 props.update(properties)
+                if self._groups:
+                    props["$groups"] = self._groups.copy()
                 if session != self._marked:
                     props["$session_start"] = True
-                if not valid_track(event, props, self._warn):
+                if not valid_track(event, props, self._warn, internal=internal):
                     return
                 override = (
                     None if event.startswith("$") else valid_ttl(ttl, stamp, self._warn)
@@ -783,6 +843,8 @@ class Client(_Delivery):
                 report["$repeats"] = repeats
                 if session != self._marked:
                     report["$session_start"] = True
+                if self._groups:
+                    report["$groups"] = self._groups.copy()
                 props = errors.fit(
                     {**self._auto, "$session_id": session, **report}, self._super
                 )
@@ -865,6 +927,7 @@ class _Uninitialized(_Warnings):
     def time_end(self, name: str, props: dict[str, object] | None = None) -> None:
         self._ignore()
 
+    group = _ignore
     screen = time
     track = identify = register = set_user_properties = set_once = increment = _ignore
     reset = opt_in = opt_out = has_opted_out = capture_error = flush = close = _ignore

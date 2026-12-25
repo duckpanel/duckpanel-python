@@ -171,11 +171,12 @@ def test_default_server(server, monkeypatch):
     assert [e["event"] for e in events(server)] == ["ready"]
 
 
-def test_reserved_hang(server):
+@pytest.mark.parametrize("name", ["$hang", "$group_set"])
+def test_reserved_event(server, name):
     with create(server) as c:
-        c.track("u", "$hang")
+        c.track("u", name)
         c.track("u", "read")
-    assert server.warnings == ["duckpanel: $hang is reserved"]
+    assert server.warnings == [f"duckpanel: {name} is reserved"]
     assert [e["event"] for e in events(server)] == ["read"]
 
 
