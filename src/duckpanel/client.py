@@ -729,7 +729,7 @@ class Client(_Delivery):
                     return
             self._groups = groups
             self._save()
-            if group_id is not None and properties is not None:
+            if group_id is not None and properties:
                 self._track("$group_set", fields, None, internal=True)
 
     def track(

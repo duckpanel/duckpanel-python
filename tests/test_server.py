@@ -374,6 +374,13 @@ def test_invalid_groups(server):
     assert "$groups" not in event["props"]
 
 
+def test_group_empty_properties(server):
+    with create(server) as c:
+        c.group("u", "company", "acme", {})
+    assert not events(server)
+    assert not server.warnings
+
+
 def test_group_set(server):
     with create(server) as c:
         c.group("u", "company", "a")

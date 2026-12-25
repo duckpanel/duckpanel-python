@@ -302,7 +302,9 @@ class ServerClient(_Delivery):
         if not valid_group(type, group_id):
             self._warn("duckpanel: invalid group type or id")
             return
-        if properties is None or not valid_track("group", properties, self._warn):
+        if properties is None:
+            return
+        if not valid_track("group", properties, self._warn) or not properties:
             return
         fields = {"$group_type": type, "$group_id": group_id, "$set": properties}
         self._track(

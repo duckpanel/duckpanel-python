@@ -540,6 +540,14 @@ def test_groups(server):
     assert "$groups" not in timing["props"]
 
 
+def test_group_empty_properties(server):
+    c = server.create()
+    c.group("company", "acme", {})
+    c.track("next")
+    (event,) = c._queue
+    assert event["props"]["$groups"] == {"company": "acme"}
+
+
 def test_group_lifetime(server):
     c = server.create()
     c.group("company", "a")

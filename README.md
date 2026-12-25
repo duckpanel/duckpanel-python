@@ -56,7 +56,7 @@ A hard process kill loses no completed writes, even before the next snapshot. Th
 
 After sign-in, call `client.identify("account-42")`. Call `client.reset()` on sign-out to start a new anonymous identity.
 
-Call `client.group(type, group_id, properties)` to associate an account with the device and update its properties. The client remembers accounts across launches and includes them as `$groups` on tracked events.
+Call `client.group(type, group_id, properties)` to associate an account with the device and update its properties. Both clients skip the update when properties are omitted or empty. The client remembers accounts across launches and includes them as `$groups` on tracked events.
 
 Both clients reserve `$session_start`, `$groups`, `$referrer_host` and all property names starting with `$utm_` for SDK use. The SDK warns and drops these properties if you supply them.
 
