@@ -13,6 +13,7 @@ hello = {
     "capabilities": [
         "release_on_events",
         "server",
+        "groups",
         "context",
         "signals",
         "gzip",
@@ -64,6 +65,10 @@ def execute(command):
             handle = str(command["id"])
             handles[handle] = client.context(command.get("distinct_id"), props)
             return handle
+        case "group":
+            client.group(
+                command["distinct_id"], command["type"], command.get("group_id"), props
+            )
         case "flush":
             client.flush()
         case "shutdown" | "close":

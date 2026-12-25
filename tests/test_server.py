@@ -335,3 +335,62 @@ def test_reserved_properties(server):
         event["props"]
     )
     assert len(server.warnings) == 3
+
+
+def test_per_call_groups(server):
+    groups = {"company": "a"}
+    spoof = {"$groups": {"team": "bad"}}
+    with create(server, default_props=spoof) as c:
+        h = c.context("u", spoof)
+        for target, args in [(c, ("u",)), (h, ())]:
+            target.track(*args, "with", spoof, groups=groups)
+            target.set_user_properties(*args, {"paid": True}, groups=groups)
+            target.set_once(*args, {"paid": True}, groups=groups)
+            target.increment(*args, "count", groups=groups)
+            target.track(*args, "without")
+    assert [e["props"].get("$groups") for e in events(server)] == (
+        [groups] * 4 + [None]
+    ) * 2
+
+
+def test_invalid_groups(server):
+    with create(server) as c:
+        c.track("u", "invalid", groups={"Company": "a"})
+        assert server.warnings
+    (event,) = events(server)
+    assert "$groups" not in event["props"]
+
+
+def test_group_set(server):
+    with create(server) as c:
+        c.group("u", "company", "a")
+        assert not server.warnings
+        c.group("other", "company", "a", {"paid": True})
+        c.track("other", "next")
+    update, following = events(server)
+    assert update["event"] == "$group_set"
+    assert update["distinct_id"] == "other"
+    props = update["props"]
+    assert props["$group_type"] == "company"
+    assert props["$group_id"] == "a"
+    assert props["$set"] == {"paid": True}
+    assert "$groups" not in props and "$groups" not in following["props"]
+
+
+def test_invalid_group(server):
+    with create(server) as c:
+        for args in [
+            ("", "company", "a", {}),
+            ("u", "Company", "a", {}),
+            ("u", "company", None, {}),
+            ("u", "company", "", {}),
+            ("u", "company", "a", []),
+            ("u", "company", "a", {"bad": object()}),
+        ]:
+            before = len(server.warnings)
+            c.group(*args)
+            assert len(server.warnings) > before
+        before = len(server.warnings)
+        c.track("u", "$group_set")
+        assert len(server.warnings) > before
+    assert not events(server)

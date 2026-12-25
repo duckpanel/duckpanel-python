@@ -13,7 +13,13 @@ from typing import Any
 from . import errors
 from .client import _Delivery, _host_version, _Warnings, now_ms
 from .ttl import event_ttl_days, valid_ttl
-from .validation import drop_reserved, elapsed_ms, valid_track
+from .validation import (
+    drop_reserved,
+    elapsed_ms,
+    valid_group,
+    valid_groups,
+    valid_track,
+)
 from .wire import build_event, encode_json
 
 _MISSING = object()
@@ -105,27 +111,45 @@ class Context:
         distinct_id: object = _MISSING,
         time: int | None = None,
         ttl: object = None,
+        groups: dict[str, str] | None = None,
     ) -> None:
         self._client._track(
-            self._resolve(distinct_id), event, props, self._props, time, ttl
+            self._resolve(distinct_id), event, props, self._props, time, ttl, groups
         )
 
     def set_user_properties(
-        self, properties: Props, *, distinct_id: object = _MISSING
+        self,
+        properties: Props,
+        *,
+        distinct_id: object = _MISSING,
+        groups: dict[str, str] | None = None,
     ) -> None:
         self._client._update(
-            self._resolve(distinct_id), "$set", properties, self._props
+            self._resolve(distinct_id), "$set", properties, self._props, groups
         )
 
-    def set_once(self, properties: Props, *, distinct_id: object = _MISSING) -> None:
+    def set_once(
+        self,
+        properties: Props,
+        *,
+        distinct_id: object = _MISSING,
+        groups: dict[str, str] | None = None,
+    ) -> None:
         self._client._update(
-            self._resolve(distinct_id), "$set_once", properties, self._props
+            self._resolve(distinct_id), "$set_once", properties, self._props, groups
         )
 
     def increment(
-        self, name: str, by: float = 1, *, distinct_id: object = _MISSING
+        self,
+        name: str,
+        by: float = 1,
+        *,
+        distinct_id: object = _MISSING,
+        groups: dict[str, str] | None = None,
     ) -> None:
-        self._client._increment(self._resolve(distinct_id), name, by, self._props)
+        self._client._increment(
+            self._resolve(distinct_id), name, by, self._props, groups
+        )
 
     def capture_error(
         self,
@@ -214,36 +238,76 @@ class ServerClient(_Delivery):
         *,
         time: int | None = None,
         ttl: object = None,
+        groups: dict[str, str] | None = None,
     ) -> None:
-        self._track(distinct_id, event, props, {}, time, ttl)
+        self._track(distinct_id, event, props, {}, time, ttl, groups)
 
     def set_user_properties(
-        self, distinct_id: object = None, properties: Props | None = None
+        self,
+        distinct_id: object = None,
+        properties: Props | None = None,
+        *,
+        groups: dict[str, str] | None = None,
     ) -> None:
-        self._update(distinct_id, "$set", properties, {})
+        self._update(distinct_id, "$set", properties, {}, groups)
 
     def set_once(
-        self, distinct_id: object = None, properties: Props | None = None
+        self,
+        distinct_id: object = None,
+        properties: Props | None = None,
+        *,
+        groups: dict[str, str] | None = None,
     ) -> None:
-        self._update(distinct_id, "$set_once", properties, {})
+        self._update(distinct_id, "$set_once", properties, {}, groups)
 
     def increment(
-        self, distinct_id: object = None, name: str = "", by: float = 1
+        self,
+        distinct_id: object = None,
+        name: str = "",
+        by: float = 1,
+        *,
+        groups: dict[str, str] | None = None,
     ) -> None:
-        self._increment(distinct_id, name, by, {})
+        self._increment(distinct_id, name, by, {}, groups)
 
-    def _increment(self, uid: object, name: str, by: float, bound: Props) -> None:
+    def _increment(
+        self, uid: object, name: str, by: float, bound: Props, groups: object
+    ) -> None:
         valid = isinstance(name, str) and name and type(by) in (int, float)
-        self._update(uid, "$add", {name: by} if valid else None, bound)
+        self._update(uid, "$add", {name: by} if valid else None, bound, groups)
 
     def _update(
-        self, uid: object, event: str, properties: Props | None, bound: Props
+        self,
+        uid: object,
+        event: str,
+        properties: Props | None,
+        bound: Props,
+        groups: object,
     ) -> None:
         if not isinstance(properties, dict):
             if self._valid_id(uid):
                 self._warn("duckpanel: invalid user update")
             return
-        self._track(uid, event, {event: properties}, bound, None, None)
+        self._track(uid, event, {event: properties}, bound, None, None, groups)
+
+    def group(
+        self,
+        distinct_id: object = None,
+        type: str = "",
+        group_id: str | None = None,
+        properties: Props | None = None,
+    ) -> None:
+        if not self._valid_id(distinct_id):
+            return
+        if not valid_group(type, group_id):
+            self._warn("duckpanel: invalid group type or id")
+            return
+        if properties is None or not valid_track("group", properties, self._warn):
+            return
+        fields = {"$group_type": type, "$group_id": group_id, "$set": properties}
+        self._track(
+            distinct_id, "$group_set", fields, {}, None, None, None, internal=True
+        )
 
     def _merge(self, bound: Props, caller: Props) -> Props:
         props = drop_reserved(
@@ -261,6 +325,9 @@ class ServerClient(_Delivery):
         bound: Props,
         stamp: int | None,
         ttl: object,
+        groups: object,
+        *,
+        internal: bool = False,
     ) -> None:
         with self._lock:
             if not self._valid_id(uid) or not isinstance(uid, str):
@@ -273,7 +340,12 @@ class ServerClient(_Delivery):
                 ):
                     raise TypeError
                 merged = self._merge(bound, props or {})
-                if not valid_track(event, merged, self._warn):
+                if groups is not None:
+                    if valid_groups(groups):
+                        merged["$groups"] = groups
+                    else:
+                        self._warn("duckpanel: invalid groups")
+                if not valid_track(event, merged, self._warn, internal=internal):
                     return
                 override = (
                     None if event.startswith("$") else valid_ttl(ttl, stamp, self._warn)
@@ -472,9 +544,9 @@ class _Uninitialized(_Warnings):
         self._warn("duckpanel: call init before using the client")
         return False
 
-    track = set_user_properties = set_once = increment = capture_error = flush = (
-        shutdown
-    ) = _ignore
+    track = group = set_user_properties = set_once = increment = capture_error = (
+        flush
+    ) = shutdown = _ignore
 
     def time(self, name: str, distinct_id: object = None) -> Timer:
         self._ignore()
