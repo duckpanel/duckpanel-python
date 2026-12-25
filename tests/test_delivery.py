@@ -583,3 +583,11 @@ def test_group_set_reserved(server):
     c.track("$group_set")
     assert server.warnings == ["duckpanel: $group_set is reserved"]
     assert not c._queue
+
+
+def test_user_update_includes_groups(server):
+    c = server.create()
+    c.group("company", "a")
+    c.set_user_properties({"paid": True})
+    (event,) = c._queue
+    assert event["props"]["$groups"] == {"company": "a"}

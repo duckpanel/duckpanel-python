@@ -4,6 +4,7 @@ import signal
 import subprocess
 import sys
 import time
+from contextlib import closing
 from unittest.mock import Mock
 
 import pytest
@@ -203,3 +204,22 @@ def test_redraw_sample_keeps_queue(path, restore, monkeypatch, fields):
     monkeypatch.setattr("duckpanel.client.random.random", lambda: 0.75)
     assert restore()[0]["events"] == [item(1)]
     assert json.loads(path.read_text())["sample"] == 0.75
+
+
+def test_snapshot_before_groups(path, tmp_path, monkeypatch):
+    snapshot(path, super={"$session_start": False, "$groups": {"team": "old"}, "ok": 1})
+
+    events = []
+
+    def send(url, body, timeout):
+        events.extend(json.loads(body)["events"])
+        return False
+
+    monkeypatch.setattr(transport, "should_retry", send)
+    with closing(Client("key", storage_directory=tmp_path)) as client:
+        assert client._super == {"ok": 1}
+        client.track("next")
+    queued, event = events
+    assert queued == item(1)
+    assert "$groups" not in event["props"]
+    assert event["props"]["$session_start"] is True
