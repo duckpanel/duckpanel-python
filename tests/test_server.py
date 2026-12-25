@@ -76,6 +76,19 @@ def test_invalid(server, monkeypatch):
     assert len(server.warnings) == 7
 
 
+@pytest.mark.parametrize("via_context", [False, True])
+def test_capture_error_drops_reserved_properties(server, via_context):
+    reserved = {"$groups": {}, "$utm_source": "x"}
+    with create(server, default_props=reserved) as client:
+        context = client.context("u", reserved)
+        (context if via_context else client).capture_error(ValueError())
+    (event,) = events(server)
+    assert event["event"] == "$error"
+    assert reserved.keys().isdisjoint(event["props"])
+    for name in reserved:
+        assert f"duckpanel: {name} is reserved" in server.warnings
+
+
 def test_capture_error_distinct_id_precedence(server):
     with create(server) as client:
         context = client.context("handle", {})

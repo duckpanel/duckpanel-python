@@ -411,7 +411,10 @@ class ServerClient(_Delivery):
                 if repeats is None:
                     return
                 report["$repeats"] = repeats
-                props = errors.fit({**self._auto, **bound, **report}, self._defaults)
+                props = errors.fit(
+                    {**self._auto, **drop_reserved(bound, self._warn), **report},
+                    drop_reserved(self._defaults, self._warn),
+                )
                 for field in _DEVICE:
                     props.pop(field, None)
                 if len(props) > 255:
