@@ -848,6 +848,9 @@ class Client(_Delivery):
                 props = errors.fit(
                     {**self._auto, "$session_id": session, **report}, self._super
                 )
+                if len(props) > 255:
+                    self._warn("duckpanel: more than 255 properties")
+                    return
                 days = event_ttl_days(self._ttl, stamp) if self._ttl else None
                 item = build_event("$error", stamp, self._distinct_id, props, days)
                 self._enqueue(

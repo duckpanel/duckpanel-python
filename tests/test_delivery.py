@@ -591,3 +591,46 @@ def test_user_update_includes_groups(server):
     c.set_user_properties({"paid": True})
     (event,) = c._queue
     assert event["props"]["$groups"] == {"company": "a"}
+
+
+@pytest.mark.parametrize("grouped", [False, True])
+def test_track_property_limit_with_session_start(server, grouped):
+    c = server.create()
+    c.track("first")
+    c.track("ordinary")
+    capacity = 255 - len(c._queue[-1]["props"]) - int(grouped)
+    props = {str(i): i for i in range(capacity)}
+    c.reset()
+    if grouped:
+        c.group("company", "a")
+    c.track("overflow", props)
+    c.track("small")
+    c.reset()
+    if grouped:
+        c.group("company", "a")
+    props.popitem()
+    c.track("limit", props)
+    assert c.flush(10)
+    assert len(server.warnings) == 1
+    assert "255" in server.warnings[0]
+    events = [e for b in server.bodies for e in json.loads(b)["events"]]
+    assert [e["event"] for e in events] == ["first", "ordinary", "small", "limit"]
+    small, limit = events[-2:]
+    assert small["props"]["$session_start"] is True
+    assert limit["props"]["$session_start"] is True
+    assert len(limit["props"]) == 255
+    if grouped:
+        assert limit["props"]["$groups"] == {"company": "a"}
+
+
+def test_error_property_limit_preserves_session_start(server):
+    c = server.create()
+    c.register({str(i): i for i in range(255)})
+    c.capture_error(ValueError())
+    c.time("work")
+    c.time_end("work")
+    assert c.flush(10)
+    assert server.warnings == ["duckpanel: more than 255 properties"]
+    (event,) = [e for b in server.bodies for e in json.loads(b)["events"]]
+    assert event["event"] == "$timing"
+    assert event["props"]["$session_start"] is True
