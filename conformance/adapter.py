@@ -14,6 +14,7 @@ hello = {
     "contract": "1.3",
     "capabilities": [
         "release_on_events",
+        "session_start",
         "device_info",
         "dev_environment",
         "storage",

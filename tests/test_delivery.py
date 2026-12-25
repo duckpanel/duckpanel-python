@@ -189,6 +189,7 @@ def test_identity_and_updates(server):
     assert [e["event"] for e in updates] == ["$set", "$set_once", "$add"]
     assert "team" not in fresh["props"]
     assert len({e["props"]["$session_id"] for e in (first, second, fresh)}) == 3
+    assert all(e["props"]["$session_start"] is True for e in (first, second, fresh))
 
 
 def test_session_merge_ttl(server, monkeypatch):
@@ -212,6 +213,8 @@ def test_session_merge_ttl(server, monkeypatch):
     assert p["$platform"] == p["$os"] != "wrong" and p["$os_version"]
     assert b["props"]["$os"] == "custom"
     assert p["$session_id"] == b["props"]["$session_id"] != d["props"]["$session_id"]
+    assert p["$session_start"] is d["props"]["$session_start"] is True
+    assert "$session_start" not in b["props"]
     assert "255" in server.warnings[-1]
 
 
@@ -488,3 +491,30 @@ def test_reserved_timing(server):
     assert [e["event"] for b in server.bodies for e in json.loads(b)["events"]] == [
         "read"
     ]
+
+
+def test_session_after_refusal(server):
+    c = server.create()
+    c.track("")
+    c.capture_error(ValueError())
+    c.track("next")
+    first, second = c._queue
+    assert first["event"] == "$error"
+    assert first["props"]["$session_start"] is True
+    assert "$session_start" not in second["props"]
+
+
+def test_reserved_properties(server):
+    c = server.create()
+    props = {"$session_start": False, "$groups": {}, "ok": 1}
+    c.register(props)
+    c.track("first")
+    c.track("second", props)
+    assert len(props) == 3
+    assert len(server.warnings) == 4
+    first, second = c._queue
+    assert first["props"]["$session_start"] is True
+    assert "$session_start" not in second["props"]
+    for event in c._queue:
+        assert "$groups" not in event["props"]
+        assert event["props"]["ok"] == 1

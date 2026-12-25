@@ -22,7 +22,7 @@ from uuid import uuid4
 from . import errors, storage, transport
 from .endpoint import resolve_endpoint
 from .ttl import event_ttl_days, valid_ttl
-from .validation import elapsed_ms, valid_track
+from .validation import drop_reserved, elapsed_ms, valid_track
 from .wire import batch_body, batch_path, build_event, encode_json
 
 
@@ -273,6 +273,7 @@ class Client(_Delivery):
         self._distinct_id = str(uuid4())
         self._anon_id = self._distinct_id
         self._session = str(uuid4())
+        self._marked: str | None = None
         self._last: int | None = None
         self._super: dict[str, object] = {}
         self._auto = automatic_properties(options.get("app_version"))
@@ -523,6 +524,8 @@ class Client(_Delivery):
         with self._lock:
             if self._closed or self._out:
                 return
+            if isinstance(properties, dict):
+                properties = drop_reserved(properties, self._warn)
             if valid_track("register", properties, self._warn):
                 self._super.update(json.loads(encode_json(properties)))
                 self._save()
@@ -664,6 +667,8 @@ class Client(_Delivery):
                     "$name": name,
                     "$duration_ms": ms,
                 }
+                if session != self._marked:
+                    merged["$session_start"] = True
                 if not valid_track("$timing", merged, self._warn, internal=True):
                     return
                 days = event_ttl_days(self._ttl, stamp) if self._ttl else None
@@ -694,12 +699,15 @@ class Client(_Delivery):
                 if properties is not None and not isinstance(properties, dict):
                     self._warn("duckpanel: properties must be an object")
                     return
+                properties = drop_reserved(properties or {}, self._warn)
                 props = {
                     **self._super,
                     **self._auto,
                     "$session_id": session,
-                    **(properties or {}),
+                    **properties,
                 }
+                if session != self._marked:
+                    props["$session_start"] = True
                 if not valid_track(event, props, self._warn):
                     return
                 override = (
@@ -771,6 +779,8 @@ class Client(_Delivery):
                 if repeats is None:
                     return
                 report["$repeats"] = repeats
+                if session != self._marked:
+                    report["$session_start"] = True
                 props = errors.fit(
                     {**self._auto, "$session_id": session, **report}, self._super
                 )
@@ -795,6 +805,7 @@ class Client(_Delivery):
         if not self._queue:
             self._deadline = time.monotonic() + self.flush_interval
         self._session, self._last = session, stamp
+        self._marked = session
         if crumb is not None:
             self._trail.append(crumb)
         self._queue.append(item)

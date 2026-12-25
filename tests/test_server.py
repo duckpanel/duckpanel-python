@@ -323,3 +323,14 @@ def test_release_fields(server):
         assert props["$update_id"] == "u1"
         assert props["$environment"] == "staging"
     assert overridden["props"]["$release"] == "caller"
+
+
+def test_reserved_properties(server):
+    with create(server, default_props={"$utm_source": "x"}) as c:
+        context = c.context("u", {"$groups": {}})
+        context.track("a", {"$referrer_host": "x", "$screen_name": "x"})
+    (event,) = events(server)
+    assert not {"$utm_source", "$groups", "$referrer_host", "$screen_name"} & set(
+        event["props"]
+    )
+    assert len(server.warnings) == 3

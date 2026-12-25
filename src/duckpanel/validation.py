@@ -15,6 +15,29 @@ RESERVED = {
 }
 
 
+_RESERVED_PROPS = {
+    "$session_start",
+    "$groups",
+    "$referrer_host",
+    "$utm_source",
+    "$utm_medium",
+    "$utm_campaign",
+    "$utm_term",
+    "$utm_content",
+}
+
+
+def drop_reserved(
+    props: dict[str, object], warn: Callable[[str], None]
+) -> dict[str, object]:
+    clean = props.copy()
+    for name in props:
+        if name in _RESERVED_PROPS:
+            warn(f"duckpanel: {name} is reserved")
+            del clean[name]
+    return clean
+
+
 def _within_depth(value: object, remaining: int = 3) -> bool:
     children: Iterable[object]
     if isinstance(value, dict):

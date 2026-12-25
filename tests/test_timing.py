@@ -30,6 +30,7 @@ def test_timing(server):
     assert event["props"] == {
         **{k: c._auto[k] for k in allowed & c._auto.keys()},
         "$session_id": c._session,
+        "$session_start": True,
         "$name": "checkout",
         "$duration_ms": 1234,
         "cart": 3,

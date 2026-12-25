@@ -13,12 +13,14 @@ from typing import Any
 from . import errors
 from .client import _Delivery, _host_version, _Warnings, now_ms
 from .ttl import event_ttl_days, valid_ttl
-from .validation import elapsed_ms, valid_track
+from .validation import drop_reserved, elapsed_ms, valid_track
 from .wire import build_event, encode_json
 
 _MISSING = object()
 _DEVICE = {
     "$session_id",
+    "$session_start",
+    "$screen_name",
     "$os",
     "$os_version",
     "$locale",
@@ -244,7 +246,9 @@ class ServerClient(_Delivery):
         self._track(uid, event, {event: properties}, bound, None, None)
 
     def _merge(self, bound: Props, caller: Props) -> Props:
-        props = {**self._defaults, **self._auto, **bound, **caller}
+        props = drop_reserved(
+            {**self._defaults, **self._auto, **bound, **caller}, self._warn
+        )
         for key in _DEVICE:
             props.pop(key, None)
         return props
