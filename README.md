@@ -20,6 +20,8 @@ client.track("catalog_opened", {"category": "books"})
 
 Set `app_version` explicitly or the SDK looks for a single installed distribution for the main module’s top-level package. If the version is unknown, the SDK omits `$app_version`. Events queue on disk and send in batches. Use `client.flush(timeout=5)` to wait up to five seconds for delivery attempts. Call `client.close()` at shutdown.
 
+Pass `release` and `update_id` to `duckpanel.init` or `ServerClient` to include `$release` and `$update_id` on every event. Set `environment` to a value other than `production` to include `$environment` on every event. Error reports always include it.
+
 ## Self-hosting
 
 Set `DUCKPANEL_ENDPOINT` to your server's base URL and pass it explicitly to `duckpanel.init` or `ServerClient`. The SDK never reads the endpoint from the environment itself.
@@ -53,6 +55,10 @@ A hard process kill loses no completed writes, even before the next snapshot. Th
 ## Identify
 
 After sign-in, call `client.identify("account-42")`. Call `client.reset()` on sign-out to start a new anonymous identity.
+
+Call `client.group(type, group_id, properties)` to associate an account with the device and update its properties. The client remembers accounts across launches and includes them as `$groups` on tracked events.
+
+Both clients reserve `$session_start`, `$groups`, `$referrer_host` and all property names starting with `$utm_` for SDK use. The SDK warns and drops these properties if you supply them.
 
 ## Opt-out
 
@@ -98,7 +104,7 @@ The device client measures whole milliseconds with a monotonic clock. It allows 
 
 ## Screens
 
-Call `client.screen(name)` to include the current screen as `$screen_name` in error reports. The device client sends the name as given, truncated to 200 characters. Keep IDs out of names. For paths, use `client.screen(duckpanel.route_name(path))`.
+Call `client.screen(name)` to include the current screen as `$screen_name` on tracked events, user updates and error reports. The device client sends the name as given, truncated to 200 characters. Keep IDs out of names. For paths, use `client.screen(duckpanel.route_name(path))`.
 
 ## Performance options
 
@@ -126,6 +132,8 @@ def application(environ, start_response):
 
 Pass a non-blank string `distinct_id` to each event or user update. A context handle binds the ID and a copy of the properties for calls through that handle only. Event properties override context properties. Because one process serves many users, the client has no current user, sessions, `identify()`, `reset()`, `register()` or opt-out controls. Check consent in your application before tracking.
 
+Call `client.group(distinct_id, type, group_id, properties)` to update an account. To associate groups with an individual call, pass `groups=` to `track`, `set_user_properties`, `set_once` or `increment` on the client or a context.
+
 For errors, an explicit non-empty string passed as `distinct_id` to `capture_error` takes precedence over the context handle’s ID. If you omit `distinct_id`, `request.capture_error(exc)` uses the handle’s ID and `client.capture_error(exc)` uses `$server`. An explicit empty string or non-string value (including `None`) triggers a warning and drops the report. Automatic hooks (`capture_errors=True`) also use `$server`. Every SDK uses this fixed literal and never generates or stores it as an identity.
 
 `$app_version` is your application’s version. The client uses `app_version` first, then the host application’s package metadata. It never uses the SDK version and omits the field if unknown.
@@ -149,4 +157,4 @@ Timers use a monotonic clock and round to whole milliseconds. The SDK warns and 
 
 ## Conformance
 
-Both clients meet duckpanel contract 1.3 in the untagged suite (device 61 PASS / 0 FAIL / 16 SKIP, server 46 PASS / 0 FAIL / 1 SKIP). The device client skips the performance, hang and attachment rules because Python measures none of them automatically. The suite skips C-SRV-8 because a long-running Python process keeps running after each response and needs no `per_request` flush.
+Both clients meet duckpanel contract 1.3 in the untagged suite (device 67 PASS / 0 FAIL / 20 SKIP, server 49 PASS / 0 FAIL / 1 SKIP). The device client skips some performance rules and the hang, attachment, web source and rage click rules because Python measures none of them automatically. The suite skips C-SRV-8 because a long-running Python process keeps running after each response and needs no `per_request` flush.

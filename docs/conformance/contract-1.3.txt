@@ -25,6 +25,12 @@ PASS C-ID-1
 PASS C-ID-2
 PASS C-ID-3
 PASS C-ID-4
+PASS C-ID-5
+SKIP C-PLAT-15 missing capability web_source
+PASS C-AUTO-4
+PASS C-GRP-1
+PASS C-GRP-3
+PASS C-GRP-2
 PASS C-OPT-1
 PASS C-OPT-2
 PASS C-OPT-3
@@ -42,11 +48,11 @@ PASS C-NAT-2
 PASS C-NAT-3
 PASS C-ERR-2
 SKIP C-NAT-4 missing capability native_frames
+PASS C-ERR-6
 PASS C-ERR-1
 PASS C-ERR-3
 PASS C-ERR-4
 PASS C-ERR-5
-PASS C-ERR-6
 PASS C-PLAT-1
 PASS C-PLAT-4
 SKIP C-PLAT-5 The standalone Python script lacks host package metadata.
@@ -65,6 +71,7 @@ PASS C-PERF-2
 PASS C-PERF-5
 SKIP C-PERF-3 missing capability frames
 SKIP C-PERF-4 missing capability network
+PASS C-PERF-7
 PASS C-PERF-6
 SKIP C-HANG-1 missing capability hangs
 SKIP C-HANG-2 missing capability exit_reasons
@@ -75,3 +82,6 @@ SKIP C-ATT-5 missing capability screenshot
 SKIP C-ATT-7 missing capability screenshot
 SKIP C-ATT-6 missing capability screenshot
 SKIP C-ATT-4 missing capability screenshot
+SKIP C-FRU-1 missing capability rage_click
+SKIP C-FRU-2 missing capability rage_click
+SKIP C-FRU-3 missing capability rage_click
