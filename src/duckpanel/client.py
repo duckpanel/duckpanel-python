@@ -704,8 +704,10 @@ class Client(_Delivery):
                     **self._super,
                     **self._auto,
                     "$session_id": session,
-                    **properties,
                 }
+                if self._screen is not None:
+                    props["$screen_name"] = self._screen
+                props.update(properties)
                 if session != self._marked:
                     props["$session_start"] = True
                 if not valid_track(event, props, self._warn):

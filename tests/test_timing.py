@@ -13,6 +13,30 @@ def events(c, server):
     return [e for body in server.bodies for e in json.loads(body)["events"]]
 
 
+def test_screen_at_queue_time(server):
+    c = server.create()
+    c.track("opened")
+    c.screen("Shop")
+    c.track("browse")
+    c.screen("Cart")
+    c.track("checkout")
+    c.identify("user")
+    c.set_user_properties({"plan": "pro"})
+    c.set_once({"source": "store"})
+    c.increment("visits")
+    c.track("preview", {"$screen_name": "Details"})
+    c.time("payment")
+    c.time_end("payment")
+
+    queued = {e["event"]: e["props"] for e in events(c, server)}
+    assert "$screen_name" not in queued["opened"]
+    assert "$screen_name" not in queued["$timing"]
+    assert queued["browse"]["$screen_name"] == "Shop"
+    for name in ("checkout", "$identify", "$set", "$set_once", "$add"):
+        assert queued[name]["$screen_name"] == "Cart"
+    assert queued["preview"]["$screen_name"] == "Details"
+
+
 def test_timing(server):
     c = server.create(ttl={"days": 7})
     assert c._clock is time.monotonic

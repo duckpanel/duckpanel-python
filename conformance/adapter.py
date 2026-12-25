@@ -15,6 +15,7 @@ hello = {
     "capabilities": [
         "release_on_events",
         "session_start",
+        "screen_on_events",
         "device_info",
         "dev_environment",
         "storage",
