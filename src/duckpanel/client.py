@@ -129,6 +129,12 @@ class _Delivery(_Warnings):
             value = options.get(name)
             if isinstance(value, str) and value:
                 self._error_fields["$" + name] = errors.cut(value)
+        self._release_fields = {
+            key: value
+            for key, value in self._error_fields.items()
+            if key in ("$release", "$update_id")
+            or (key == "$environment" and value != "production")
+        }
         self._deadline = time.monotonic()
         self._snapshot_deadline: float | None = None
         endpoint = resolve_endpoint(options.get("endpoint"), self._warn)
@@ -270,6 +276,7 @@ class Client(_Delivery):
         self._last: int | None = None
         self._super: dict[str, object] = {}
         self._auto = automatic_properties(options.get("app_version"))
+        self._auto.update(self._release_fields)
         self._clock = time.monotonic
         self._timers: dict[str, float] = {}
         self._screen: str | None = None
@@ -646,6 +653,9 @@ class Client(_Delivery):
                     "$os_version",
                     "$app_version",
                     "$device_model",
+                    "$release",
+                    "$update_id",
+                    "$environment",
                 }
                 merged = {
                     **{k: v for k, v in self._auto.items() if k in allowed},

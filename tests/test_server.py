@@ -303,3 +303,23 @@ def test_context_without_id_keeps_props(server):
         ctx.track("e", distinct_id="u")
     (event,) = events(server)
     assert event["distinct_id"] == "u" and event["props"]["k"] == 1
+
+
+def test_release_fields(server):
+    with create(
+        server,
+        release="r1",
+        update_id="u1",
+        environment="staging",
+        default_props={"$release": "default"},
+    ) as c:
+        c.track("u", "read")
+        c.time("job", "u").end()
+        c.track("u", "write", {"$release": "caller"})
+    tracked, timing, overridden = events(server)
+    for event in (tracked, timing):
+        props = event["props"]
+        assert props["$release"] == "r1"
+        assert props["$update_id"] == "u1"
+        assert props["$environment"] == "staging"
+    assert overridden["props"]["$release"] == "caller"

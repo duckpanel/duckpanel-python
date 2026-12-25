@@ -149,6 +149,7 @@ class ServerClient(_Delivery):
             return
         self._defaults = self._snapshot(options.get("default_props"))
         self._auto: Props = {
+            **self._release_fields,
             "$platform": "server",
             "$runtime": "python",
             "$runtime_version": platform.python_version(),

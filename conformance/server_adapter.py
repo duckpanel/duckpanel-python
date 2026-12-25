@@ -11,6 +11,7 @@ hello = {
     "version": __version__,
     "contract": "1.3",
     "capabilities": [
+        "release_on_events",
         "server",
         "context",
         "signals",

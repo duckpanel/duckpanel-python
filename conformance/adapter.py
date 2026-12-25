@@ -13,6 +13,7 @@ hello = {
     "version": __version__,
     "contract": "1.3",
     "capabilities": [
+        "release_on_events",
         "device_info",
         "dev_environment",
         "storage",

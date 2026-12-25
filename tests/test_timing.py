@@ -206,3 +206,22 @@ def test_screen_lifetime(server):
     c.opt_in()
     c.capture_error(TypeError())
     assert events(c, server)[-1]["props"]["$screen_name"] == "settings"
+
+
+@pytest.mark.parametrize("environment", ["staging", "production"])
+def test_release_fields(server, environment):
+    c = server.create(release="r1", update_id="u1", environment=environment)
+    c.track("read")
+    c.time("job")
+    c.time_end("job")
+    c.capture_error(ValueError("failed"))
+    batch = events(c, server)
+    assert [e["event"] for e in batch] == ["read", "$timing", "$error"]
+    for event in batch:
+        props = event["props"]
+        assert props["$release"] == "r1"
+        assert props["$update_id"] == "u1"
+        if environment == "production" and event["event"] != "$error":
+            assert "$environment" not in props
+        else:
+            assert props["$environment"] == environment
