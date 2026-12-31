@@ -1,5 +1,5 @@
 SDK_NAME = "python"
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 from .client import Client as Client
 from .client import default_client as default_client

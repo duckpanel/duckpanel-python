@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "duckpanel"
-version = "0.1.0"
+version = "0.2.0"
 requires-python = ">=3.10"
 description = "Track events and capture errors with Duckpanel device and server clients."
 readme = "README.md"
@@ -25,7 +25,7 @@ classifiers = [
 dependencies = []
 
 [project.urls]
-Homepage = "https://github.com/duckpanel/duckpanel-python"
+Homepage = "https://duckpanel.io"
 Repository = "https://github.com/duckpanel/duckpanel-python"
 Changelog = "https://github.com/duckpanel/duckpanel-python/blob/main/CHANGELOG.md"
 

@@ -12,7 +12,7 @@ from duckpanel.validation import valid_track
 from duckpanel.wire import batch_body, batch_path, build_event
 
 FIXTURES = (
-    Path(os.getenv("DUCKPANEL_CONTRACT") or ".cache/sdk-contract-v1.2.0") / "fixtures"
+    Path(os.getenv("DUCKPANEL_CONTRACT") or ".cache/sdk-contract-v1.3.0") / "fixtures"
 )
 REQUESTS = sorted((FIXTURES / "requests").glob("*.json"))
 WARNING = "duckpanel: ttl must be { months, weeks, days } in whole numbers, adding up to 1 to 3650 days; ignored"
@@ -23,7 +23,7 @@ def test_wire(path):
     expected = json.loads(path.read_text())
     assert batch_path("test") == expected["_url"]
     expected = {k: v for k, v in expected.items() if not k.startswith("_")}
-    expected["sdk"].update(name="python", version="0.1.0")
+    expected["sdk"].update(name="python", version="0.2.0")
     events = [build_event(**item) for item in expected["events"]]
     actual = json.loads(batch_body(events, expected["sdk"].get("dropped", 0)))
     assert UUID(actual["batch_id"]).version == 4

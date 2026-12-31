@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-31)
+
+This release moves both clients to contract 1.3. You can time your own operations, name the current screen, attach accounts to events with groups, and have every event carry its release and environment. Two things to check when you upgrade: a device client that already passes `capture_errors=True` now really reports uncaught errors, and device error frames no longer send full file paths. The details follow.
 
 - Both clients now send `$release` and `$update_id` on every event when set at initialisation. They send `$environment` when it differs from `production`. Error reports always include `$environment`.
 - Device clients mark the first event of each session with `$session_start: true`.

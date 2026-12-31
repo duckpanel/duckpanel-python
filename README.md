@@ -1,5 +1,7 @@
 # Duckpanel Python SDK
 
+The official Python SDK for [duckpanel](https://duckpanel.io), simple and affordable product analytics.
+
 ## Quick start
 
 Use Python 3.10 or newer. The SDK has no runtime dependencies.

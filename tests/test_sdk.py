@@ -5,7 +5,7 @@ import duckpanel
 
 def test_sdk_metadata() -> None:
     assert duckpanel.SDK_NAME == "python"
-    assert duckpanel.__version__ == version("duckpanel") == "0.1.0"
+    assert duckpanel.__version__ == version("duckpanel") == "0.2.0"
 
 
 def test_before_init_warns_without_collecting(monkeypatch):
